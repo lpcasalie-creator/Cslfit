@@ -9942,7 +9942,14 @@ async function calcularMacrosAuto(athleteId){
   const { data } = await sb.from('body_entries').select('*')
     .eq('user_id', athleteId).order('entry_date', {ascending:false}).limit(1).maybeSingle();
   if(!data || !data.weight || !data.pgc){
-    if(msgEl) msgEl.textContent = 'Necesita una medición con peso y % grasa en Composición Corporal para calcular.';
+    // Fix (reporte real: "presiono calcular sugerido y no hace nada") — el
+    // botón SÍ corría, pero el único feedback era este texto debajo de los
+    // 4 campos de calorías/macros, bien lejos del botón que está arriba del
+    // todo del panel — sin scrollear, parecía que no pasaba nada. El toast
+    // se ve de inmediato sin importar el scroll.
+    const msg = 'Necesita una medición con peso y % grasa en Composición Corporal para calcular.';
+    if(msgEl) msgEl.textContent = msg;
+    toast(msg, 'error');
     return;
   }
   const activity = document.getElementById(`macroActivity_${athleteId}`).value;
