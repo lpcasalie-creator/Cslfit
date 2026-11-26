@@ -5158,6 +5158,28 @@ function _crossfitDifficulty(name){
   return 'BEGINNER';
 }
 
+// Fix (hallazgo real de producción, reporte con captura: "4 Toes-to-Bar" junto
+// a "41 Burpee"/"41 Devil Press" en el mismo Chipper — sin relación de volumen
+// entre sí). Causa: ADVANCED (ver _crossfitDifficulty arriba) dispara un techo
+// de 3-6 reps para CUALQUIER nivel en _crossfitPrescribe/_crossfitMovementSemantics
+// — correcto para un movimiento genuinamente raro/técnico incluso en avanzado
+// (Muscle-up, HSPU, Pistol, Rope Climb, Press to Handstand), pero hasScaling()
+// (la señal que los vuelve ADVANCED acá) sólo dice "existe una escalera de
+// sustitución para principiantes" — no "es de bajo volumen para todos los
+// niveles". Estos 7 son movimientos de ALTO VOLUMEN estándar en CrossFit real
+// con una escalera igual (Wall Ball: "Karen" son 150 reps; Double Unders:
+// "Annie" llega a 50 seguidos) — confirmado con el mismo chequeo que destapó
+// el bug: los 7 daban exactamente "5 reps" para un atleta avanzado.
+// Deliberadamente NO se toca _crossfitDifficulty() — siguen excluidos/sustituidos
+// para principiante exactamente igual que antes (esa parte sí es correcta: sin
+// escalar, serían demasiado para alguien recién empezando). Esto sólo le saca el
+// techo de 3-6 reps a su VOLUMEN en _crossfitPrescribe/_crossfitMovementSemantics,
+// tratándolos como INTERMEDIATE (8-12, progresa con la semana) ahí en concreto.
+const CROSSFIT_ALTO_VOLUMEN_PESE_A_ADVANCED = new Set([
+  'Toes-to-Bar', 'Chest-to-Bar Pull-up', 'Double Unders', 'Wall Ball', 'Wall Balls',
+  'Kipping Pull-up', 'GHD Sit-up',
+]);
+
 // Elige un valor determinista dentro de [low,high] variando por semana/día, sin azar
 // y sin exceder nunca el rango aprobado. La semilla usa multiplicadores que no son
 // múltiplos de la cantidad de candidatos, para que semanas consecutivas NO recorran
@@ -5253,7 +5275,12 @@ function _crossfitMovementSemantics(name){
     // arriesgar falsos positivos.
     const esComboMuyComplejo = CROSSFIT_COMBO_MUY_COMPLEJO.has(name);
 
-    if(diff==='ADVANCED' || (m && m.category==='Fuerza') || tieneFuerza || esCandidatoMusculacionPesado || esOlimpicoHuerfano || esComboMuyComplejo){
+    // Ver CROSSFIT_ALTO_VOLUMEN_PESE_A_ADVANCED: mismo criterio que en
+    // _crossfitPrescribe — estos 7 no quedan VOLUME_PROTECTED pese a ser
+    // ADVANCED, para que un Chipper los reparta con el resto del volumen en
+    // vez de darles un "5 Wall Ball" fijo sin relación al resto del WOD.
+    const esAltoVolumenPeseAAdvanced = diff==='ADVANCED' && CROSSFIT_ALTO_VOLUMEN_PESE_A_ADVANCED.has(name);
+    if((diff==='ADVANCED' && !esAltoVolumenPeseAAdvanced) || (m && m.category==='Fuerza') || tieneFuerza || esCandidatoMusculacionPesado || esOlimpicoHuerfano || esComboMuyComplejo){
       volumeClass = 'VOLUME_PROTECTED';
     } else {
       volumeClass = 'HIGH_VOLUME_ALLOWED';
@@ -5341,15 +5368,19 @@ function _crossfitPrescribe(name, wi, ti, level, domain){
   }
 
   // REPS (default)
+  // Ver CROSSFIT_ALTO_VOLUMEN_PESE_A_ADVANCED: estos 7 son ADVANCED solo por
+  // tener escalera de sustitución para principiante, no por ser de bajo
+  // volumen — acá se tratan como INTERMEDIATE (8-12, progresa con semana).
+  const diffVolumen = (diff==='ADVANCED' && CROSSFIT_ALTO_VOLUMEN_PESE_A_ADVANCED.has(name)) ? 'INTERMEDIATE' : diff;
   let low, high;
-  if(diff==='ADVANCED'){ low=3; high=6; }
-  else if(diff==='INTERMEDIATE'){ low=8; high=12; }
+  if(diffVolumen==='ADVANCED'){ low=3; high=6; }
+  else if(diffVolumen==='INTERMEDIATE'){ low=8; high=12; }
   else { low=10; high=16; }
   // "Advanced no aumenta reps por semana" (punto 3 aprobado): para ADVANCED, el valor
   // varía dentro del rango pero NO crece con wi. Para el resto, sí progresa con la semana,
   // igual criterio que ya usa el resto del sistema (repsBase actual).
   let val;
-  if(diff==='ADVANCED'){
+  if(diffVolumen==='ADVANCED'){
     val = _crossfitRangeValue(low, high, _movIdx(wi, ti)); // varía, no progresa
   } else {
     const paso = (high-low)/3;
@@ -6706,9 +6737,20 @@ function _crossfitBuildMetcon(dayPattern, nSlots, wi, ti, opts, domain){
     let patternElegido = _pick(listaEfectiva, wi*11 + ti*7 + slot*29 + regenSeed*23);
     let mov = _crossfitPickMovement(patternElegido, wi, ti + slot, opts);
 
-    // VALIDATE + REPAIR: duplicado exacto dentro del mismo WOD, o sin candidato válido
+    // VALIDATE + REPAIR: duplicado exacto dentro del mismo WOD, sin candidato
+    // válido, o — hallazgo real de producción, reporte de Luis con captura:
+    // "For Time (cap 10') (Single CrossFit): 20s L-sit" — un movimiento
+    // CROSSFIT_TIME_TYPE (hold estático: Handstand Hold, L-sit, Hollow Hold...)
+    // como ÚNICO contenido de un WOD "For Time" no tiene sentido: no hay nada
+    // que completar "lo más rápido posible", es solo sostener una posición un
+    // número fijo de segundos. nSlots===1 identifica sin ambigüedad el formato
+    // 'Single' (el único con nSlots=1 en toda la tabla CROSSFIT_FORMAT_SLOTS,
+    // siempre renderizado como "For Time ... Single CrossFit" en
+    // _crossfitBuildWodTexto) — en cualquier otro nSlots (Couplet/Triplet/
+    // Chipper/EMOM) un hold mezclado con otros movimientos sigue siendo válido,
+    // no se toca.
     let intentos = 0;
-    while((!mov || elegidos.some(e=>e.name===mov)) && intentos < listaEfectiva.length){
+    while((!mov || elegidos.some(e=>e.name===mov) || (nSlots===1 && _crossfitPrescriptionType(mov)==='TIME')) && intentos < listaEfectiva.length){
       intentos++;
       patternElegido = _pick(listaEfectiva, wi*11 + ti*7 + slot*29 + regenSeed*23 + intentos*13);
       mov = _crossfitPickMovement(patternElegido, wi, ti + slot + intentos, opts);
