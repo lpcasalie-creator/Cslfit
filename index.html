@@ -9250,6 +9250,11 @@ function selectProgDay(dayIdx){ renderProgDayDetail(dayIdx); }
 
 /* ---------------- ALUMNOS (solo coach) ---------------- */
 let _coachProgramsCache = [];
+// Cache del último listado de alumnos — usado para mostrar el nombre en el
+// confirm() de "sacar de mi lista" sin tener que pasarlo como texto libre
+// por un atributo onclick (un nombre con comilla, ej. "O'Brien", rompería
+// el HTML generado) ni hacer un round-trip nuevo al servidor.
+let _coachAthletesCache = [];
 // Fix (pedido: acciones en lote — marcar pagados y reasignar programa a
 // varios alumnos de una, en vez de uno por uno). Vive fuera de
 // renderAthletesList() porque tiene que sobrevivir a re-renders parciales
@@ -9377,6 +9382,24 @@ async function markPaidToday(athleteId){
   const today = _todayDateStr();
   const { error } = await sb.from('profiles').update({ last_payment_date: today }).eq('id', athleteId).eq('coach_id', currentUser.id);
   if(error){ toast('Error al registrar pago: '+error.message, 'error'); return; }
+  await renderAthletesList();
+}
+
+async function removeAthleteFromRoster(athleteId){
+  // Fix (pedido: "ver cómo puedo borrar alumnos"). Decisión explícita de
+  // Luis: "borrar" acá es sacarlo de Mis Alumnos, NO borrar su cuenta ni su
+  // historial de entrenamiento — eso lo puede pedir el propio alumno desde
+  // Configuración (ver deleteMyData), con su propio confirm explícito.
+  // Acá solo se desvincula coach_id; todo el resto de sus filas (scores,
+  // body_entries, assignments, mensajes, etc.) queda intacto en la base —
+  // la idea es poder sacarlo sin miedo a perder datos reales por error.
+  const athlete = _coachAthletesCache.find(a=>a.id===athleteId);
+  const name = athlete ? (athlete.full_name || athlete.email) : 'este alumno';
+  if(!confirmDelete(`¿Sacar a ${name} de tu lista de alumnos?\n\nSu cuenta y todo su historial de entrenamiento NO se borran — solo deja de aparecer acá.`)) return;
+  const { error } = await sb.from('profiles').update({ coach_id: null }).eq('id', athleteId).eq('coach_id', currentUser.id);
+  if(error){ toast('Error al sacar al alumno: '+error.message, 'error'); return; }
+  toast(`${name} ya no aparece en tu lista.`, 'success');
+  _selectedAthleteIds.delete(athleteId);
   await renderAthletesList();
 }
 
@@ -9552,6 +9575,7 @@ async function renderAthletesList(){
   }
   const map = {};
   (assigns||[]).forEach(a=>{ map[a.athlete_id] = a; });
+  _coachAthletesCache = athletes || [];
   if(!athletes || !athletes.length){ el.innerHTML = emptyStateHtml('Sin alumnos todavía — se crean solos cuando alguien se loguea por primera vez.'); return; }
 
   // p.name es el nombre de programa escrito por el coach (texto libre) — el
@@ -9661,6 +9685,13 @@ async function renderAthletesList(){
           <option value="coached" ${a.plan==='coached'?'selected':''}>Con programación</option>
         </select>
         <button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="markPaidToday('${a.id}')">Marcar pagado hoy</button>
+        <!-- Fix (pedido: "ver cómo puedo borrar alumnos"). Luis eligió que
+             "borrar" signifique sacarlo de Mis Alumnos, NO borrar su cuenta
+             ni su historial de entrenamiento (eso lo pide el propio alumno
+             desde Configuración, ver deleteMyData) — para no perder datos
+             reales por un clic de más. Separado a la derecha y en rojo tenue,
+             mismo criterio visual que .del en score-item para "esto borra algo". -->
+        <button class="btn small danger" style="font-size:11px; padding:6px 10px; margin-left:auto;" onclick="removeAthleteFromRoster('${a.id}')">Sacar de mi lista</button>
       </div>
       <div id="athleteProgress_${a.id}" style="display:none; margin-top:10px;"></div>
       <div id="assignForm_${a.id}" style="display:none; margin-top:10px;">
