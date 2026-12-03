@@ -12347,11 +12347,26 @@ async function onLoggedIn(user){
   const ph = document.getElementById('pctPrHeader'); if(ph) ph.innerHTML = `Tu PR<br>(${currentWeightUnit})`;
   const fh = document.getElementById('pctFaltanHeader'); if(fh) fh.innerHTML = `${currentWeightUnit==='lb'?'Lb':'Kg'}<br>faltan`;
 
-  // Aplicar marca dinámica: la propia si es coach, o la de su coach si es alumno
+  // Aplicar marca dinámica: la propia si es coach, la de su coach si es
+  // alumno vinculado — y NINGUNA (deja el default "CSL Training / Coach
+  // Luis Casali" ya escrito en el HTML, ver applyBranding: con bp null no
+  // toca nada) si es alumno SIN coach vinculado.
+  // Fix (auditoría "apertura/primera vista", hallazgo real): un alumno con
+  // coach_id null — ej. recién sacado de la lista con "Sacar de mi lista"
+  // (coach_id se pone en null a propósito ahí), o una cuenta huérfana
+  // creada por "Entrar con link al correo" sin pasar por el código de
+  // invitación — mostraba su PROPIO nombre como si fuera su coach: "DANIEL"
+  // como nombre de marca en el encabezado, "Coach Daniel" como subtítulo.
+  // brand_name/brand_handle/etc. son campos que solo tienen sentido en el
+  // perfil de un COACH; usar el perfil del alumno como fuente de esos
+  // campos está mal incluso cuando coach_id existe pero la consulta falla.
   let brandProfile = profile;
-  if(profile && profile.role === 'athlete' && profile.coach_id){
-    const { data: coachProfile } = await sb.from('profiles').select('brand_name,brand_handle,brand_credentials,brand_tagline,brand_color,full_name').eq('id', profile.coach_id).maybeSingle();
-    if(coachProfile) brandProfile = coachProfile;
+  if(profile && profile.role === 'athlete'){
+    brandProfile = null;
+    if(profile.coach_id){
+      const { data: coachProfile } = await sb.from('profiles').select('brand_name,brand_handle,brand_credentials,brand_tagline,brand_color,full_name').eq('id', profile.coach_id).maybeSingle();
+      if(coachProfile) brandProfile = coachProfile;
+    }
   }
   applyBranding(brandProfile);
 
