@@ -961,6 +961,9 @@
       <label>Evaluación</label>
       <select id="skillsDateSelect" onchange="drawSkillsChart()"></select>
       <canvas id="skillsChart" width="460" height="380" style="width:100%; margin-top:10px;"></canvas>
+      <!-- Fix (pedido: "mejorar gráficos") — 2 series (evaluación actual +
+           anterior) sin ninguna leyenda; solo el color las distinguía. -->
+      <div id="skillsChartLegend" style="display:flex; gap:16px; justify-content:center; margin-top:6px; font-size:11px; color:var(--gray-dim);"></div>
     </div>
 
     <div class="card">
@@ -2523,7 +2526,53 @@ function resetTimer(){
 renderTimerInputs();
 
 /* ---------------- GRÁFICO DE PROGRESO (canvas, sin librerías) ---------------- */
+// Fix (pedido: "mejorar gráficos... que el usuario pueda ver todo fácil y
+// rápido"): los 4 gráficos que comparten este render (RM/Scores/Body/HYROX)
+// no tenían NINGUNA interacción — para el valor exacto de un punto que no
+// fuera el primero o el último había que adivinar contra la grilla. En
+// mobile no existe "hover" real, así que un tap sobre el punto más cercano
+// muestra su fecha y valor exactos en un tooltip — mismo criterio que
+// cualquier gráfico interactivo, adaptado a touch. Se guarda el último
+// points/opts dibujado por canvasId para que el listener de tap (bindeado
+// una sola vez) sepa qué hay dibujado AHORA, incluso después de cambiar de
+// movimiento en el selector.
+const _lineChartState = {};
+const LINE_CHART_PAD = {l:38, r:14, t:16, b:26};
 function drawLineChart(canvasId, points, opts){
+  opts = opts || {};
+  _lineChartState[canvasId] = { points, opts };
+  _bindLineChartTap(canvasId);
+  _renderLineChart(canvasId, points, opts, null);
+}
+function _bindLineChartTap(canvasId){
+  const canvas = document.getElementById(canvasId);
+  if(!canvas || canvas.dataset.tapBound) return;
+  canvas.dataset.tapBound = '1';
+  canvas.addEventListener('click', (e)=>{
+    const state = _lineChartState[canvasId];
+    if(!state || state.points.length < 2) return;
+    const rect = canvas.getBoundingClientRect();
+    // El canvas se dibuja a su resolución interna (ej. 460x200) pero se
+    // muestra escalado al ancho real de pantalla (width:100% en CSS) — sin
+    // esta conversión, el punto "más cercano" al tap sale mal en cualquier
+    // pantalla que no mida exactamente 460px de ancho (o sea, todas).
+    const scaleX = canvas.width / rect.width;
+    const tapX = (e.clientX - rect.left) * scaleX;
+    const plotW = canvas.width - LINE_CHART_PAD.l - LINE_CHART_PAD.r;
+    const n = state.points.length;
+    const rel = Math.max(0, Math.min(1, (tapX - LINE_CHART_PAD.l) / plotW));
+    const idx = Math.round(rel * (n-1));
+    _renderLineChart(canvasId, state.points, state.opts, idx);
+  });
+}
+// Mismo criterio que fmt()/*ChartSummary de cada gráfico: el valor de Scores
+// tipo "time" se guarda en SEGUNDOS crudos (ver drawScoreChart) — sin
+// opts.isTime, el tooltip (y antes el eje) mostraría "245" en vez de "4:05".
+function _fmtChartValue(value, opts){
+  if(opts.isTime) return fmt(value);
+  return `${value}${opts.unit||''}`;
+}
+function _renderLineChart(canvasId, points, opts, selectedIdx){
   // points: [{label, value}] en orden cronológico (más antiguo -> más reciente)
   const canvas = document.getElementById(canvasId);
   const ctx = canvas.getContext('2d');
@@ -2548,13 +2597,13 @@ function drawLineChart(canvasId, points, opts){
   }
   if(points.length===1){
     ctx.fillStyle = '#CCFF00'; ctx.font = 'bold 22px sans-serif'; ctx.textAlign='center';
-    ctx.fillText(points[0].value + (opts.unit||''), W/2, H/2);
+    ctx.fillText(_fmtChartValue(points[0].value, opts), W/2, H/2);
     ctx.fillStyle = '#777'; ctx.font = '11px sans-serif';
     ctx.fillText('Necesitas al menos 2 registros para ver la curva', W/2, H/2+22);
     return;
   }
 
-  const pad = {l:38, r:14, t:16, b:26};
+  const pad = LINE_CHART_PAD;
   const values = points.map(p=>p.value);
   let min = Math.min(...values), max = Math.max(...values);
   if(min===max){ min -= 1; max += 1; }
@@ -2571,19 +2620,23 @@ function drawLineChart(canvasId, points, opts){
     ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(W-pad.r, gy); ctx.stroke();
   }
   ctx.fillStyle = '#777'; ctx.font = '10px sans-serif'; ctx.textAlign='right';
-  ctx.fillText(max.toFixed(0), pad.l-6, pad.t+4);
-  ctx.fillText(min.toFixed(0), pad.l-6, pad.t+plotH+4);
+  ctx.fillText(opts.isTime ? fmt(max) : max.toFixed(0), pad.l-6, pad.t+4);
+  ctx.fillText(opts.isTime ? fmt(min) : min.toFixed(0), pad.l-6, pad.t+plotH+4);
 
   // línea
   ctx.strokeStyle = '#CCFF00'; ctx.lineWidth = 2.5; ctx.beginPath();
   points.forEach((p,i)=>{ const px=x(i), py=y(p.value); i===0?ctx.moveTo(px,py):ctx.lineTo(px,py); });
   ctx.stroke();
 
-  // puntos
+  // puntos — el tocado se dibuja más grande, con un anillo oscuro para
+  // separarlo de la línea (si no, un punto lima sobre una línea lima del
+  // mismo tono se funde y no se nota cuál quedó seleccionado).
   points.forEach((p,i)=>{
     const px=x(i), py=y(p.value);
+    const isSel = i===selectedIdx;
     ctx.fillStyle = '#CCFF00';
-    ctx.beginPath(); ctx.arc(px,py,3.5,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px,py, isSel?5.5:4, 0, Math.PI*2); ctx.fill();
+    if(isSel){ ctx.strokeStyle='#0d0d0d'; ctx.lineWidth=1.5; ctx.stroke(); }
   });
 
   // primer y último label de fecha
@@ -2591,6 +2644,27 @@ function drawLineChart(canvasId, points, opts){
   ctx.fillText(points[0].label, pad.l, H-6);
   ctx.textAlign='right';
   ctx.fillText(points[points.length-1].label, W-pad.r, H-6);
+
+  // tooltip del punto tocado
+  if(Number.isInteger(selectedIdx) && points[selectedIdx]){
+    const p = points[selectedIdx];
+    const px = x(selectedIdx), py = y(p.value);
+    const text = `${p.label}: ${_fmtChartValue(p.value, opts)}`;
+    ctx.font = 'bold 11px sans-serif';
+    const textW = ctx.measureText(text).width;
+    const boxW = textW + 16, boxH = 22;
+    const boxX = Math.max(2, Math.min(W-boxW-2, px - boxW/2));
+    // Si el punto está muy arriba, el tooltip se dibuja ABAJO del punto en
+    // vez de salirse del canvas por arriba.
+    const boxY = (py - boxH - 10 < 2) ? py + 10 : py - boxH - 10;
+    ctx.fillStyle = '#1a1a1a'; ctx.strokeStyle = '#CCFF00'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if(ctx.roundRect) ctx.roundRect(boxX, boxY, boxW, boxH, 5); else ctx.rect(boxX, boxY, boxW, boxH);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#CCFF00'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, boxX+boxW/2, boxY+boxH/2);
+    ctx.textBaseline = 'alphabetic'; // restaurar default — otros dibujos de este canvas no esperan 'middle'
+  }
 }
 
 /* ---------------- Progreso 1RM ---------------- */
@@ -2654,7 +2728,7 @@ function drawScoreChart(){
     label:(s.created_at||'').slice(5,10),
     value: s.score_type==='time' ? timeToSeconds(s.result) : parseFloat(s.result)
   })).filter(p=>p.value!==null && !isNaN(p.value));
-  drawLineChart('scoreChart', points, {unit: scoreType==='load'?' kg':''});
+  drawLineChart('scoreChart', points, {unit: scoreType==='load'?' kg':'', isTime: scoreType==='time'});
   const summary = document.getElementById('scoreChartSummary');
   if(points.length>=2){
     const delta = points[points.length-1].value - points[0].value;
@@ -3554,6 +3628,8 @@ function drawSkillsChart(){
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
   ctx.clearRect(0,0,W,H);
+  const legendEl = document.getElementById('skillsChartLegend');
+  if(legendEl) legendEl.innerHTML = '';
   if(!hist.length){
     // Fix (auditoría visual): mismo ícono que ya se usa en el estado vacío del
     // gráfico de progreso (RM/Scores) — consistencia entre los 2 canvas de
@@ -3613,6 +3689,13 @@ function drawSkillsChart(){
   if(prev) plot(prev, '#888888', '33');
   // evaluación seleccionada
   plot(entry, '#CCFF00', '33');
+
+  // Una sola serie no necesita leyenda (el título "Radar" ya la identifica) —
+  // solo hace falta cuando hay 2 colores que distinguir (actual vs. anterior).
+  if(legendEl && prev){
+    const dot = color => `<span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:${color}; margin-right:4px;"></span>`;
+    legendEl.innerHTML = `<span>${dot('#CCFF00')}Actual</span><span>${dot('#888888')}Anterior</span>`;
+  }
 }
 
 function renderSkillsHistory(){
@@ -11374,6 +11457,18 @@ function onScoreTypeChange(){
   document.getElementById('scoreResultLabel').textContent = SCORE_TYPE_LABELS[type];
   document.getElementById('scoreResult').placeholder = SCORE_TYPE_PLACEHOLDERS[type];
 }
+// Fix (pedido: anotar rápido) — _scoresCache ya viene ordenado por created_at
+// descendente (ver renderScores), así que el primer match es automáticamente
+// el registro más reciente con ese nombre, sin ordenar de nuevo acá.
+function _autofillScoreTypeFromHistory(){
+  if(document.getElementById('scoreCategory').value !== 'custom') return;
+  const name = document.getElementById('scoreName').value.trim();
+  if(!name) return;
+  const match = _scoresCache.find(s => s.name.toLowerCase() === name.toLowerCase());
+  if(!match) return;
+  document.getElementById('scoreTypeSelect').value = match.score_type;
+  onScoreTypeChange();
+}
 function renderBenchmarkSelect(){
   const cat = document.getElementById('scoreCategory').value;
   const pickerWrap = document.getElementById('benchmarkPickerWrap');
@@ -12178,6 +12273,20 @@ async function onLoggedIn(user){
     const el = document.getElementById(id);
     if(el) bindAutocomplete(el);
   });
+  // Fix (pedido: "que el usuario pueda anotar todo de manera fácil y rápida"):
+  // escribir un nombre custom ya repetido (ej. "Fran") no recordaba su tipo
+  // de resultado — Carga/Tiempo/Reps/Rondas+reps volvía siempre al default
+  // "Carga (kg)", obligando a re-seleccionar "Tiempo" cada vez que se
+  // registraba el mismo WOD. Ver _autofillScoreTypeFromHistory.
+  // Mismo guard que bindAutocomplete (dataset.acBound) — onLoggedIn() puede
+  // correr más de una vez por sesión de navegador (cerrar sesión y volver a
+  // entrar sin recargar la página), y sin esto cada ciclo agregaría un
+  // listener de blur más, duplicando la llamada cada vez.
+  const scoreNameEl = document.getElementById('scoreName');
+  if(scoreNameEl && !scoreNameEl.dataset.typeAutofillBound){
+    scoreNameEl.dataset.typeAutofillBound = '1';
+    scoreNameEl.addEventListener('blur', () => setTimeout(_autofillScoreTypeFromHistory, 160));
+  }
   showView('home');
 }
 
