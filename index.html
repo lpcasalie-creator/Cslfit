@@ -455,12 +455,24 @@
       <input type="password" id="authPassword" placeholder="Tu contraseña">
       <button class="btn" onclick="signInWithPassword()">Entrar</button>
       <button class="btn secondary" style="margin-top:8px;" onclick="sendMagicLink()">Entrar con link al correo</button>
+      <!-- Fix (pedido: revisar "la apertura de la app, primera vista") — "¿Primera
+           vez o sin contraseña?" mandaba a un alumno TOTALMENTE nuevo al botón
+           equivocado: sendMagicLink() llama a signInWithOtp(), que por default de
+           Supabase crea una cuenta nueva aunque el email no exista — sin pasar
+           NUNCA por signUpWithCode(), o sea sin validar ni consumir el código de
+           invitación. El trigger de Supabase igual le crea una fila en profiles
+           (mismo mecanismo que explica el aviso "se crean solos" en Alumnos), pero
+           con coach_id NULL — queda huérfano, invisible en la lista de Alumnos de
+           cualquier coach, usando una app sin WOD ni coach asignado, sin que nadie
+           se entere de que pasó. Se separan los 2 casos reales sin ambigüedad:
+           "ya tengo cuenta pero no recuerdo la contraseña" (sí usa este botón) vs.
+           "nunca me registré" (necesita un código, va por Regístrate). -->
       <p style="font-size:11px; color:var(--gray-dim); margin-top:10px; text-align:center;">
-        ¿Primera vez o sin contraseña? Usa "Entrar con link al correo" y luego crea tu contraseña en Home.
+        ¿Ya tienes cuenta pero no recuerdas tu contraseña? Usa "Entrar con link al correo".
       </p>
       <p id="authError" style="color:#ff8c8c; font-size:12px; margin-top:8px; text-align:center;"></p>
       <p style="text-align:center; margin-top:14px; font-size:13px;">
-        ¿Tienes un código de tu coach? <button type="button" class="link-inline" onclick="showSignupForm()">Regístrate aquí</button>
+        ¿Nunca entraste? Necesitas un código de tu coach. <button type="button" class="link-inline" onclick="showSignupForm()">Regístrate aquí</button>
       </p>
     </div>
 

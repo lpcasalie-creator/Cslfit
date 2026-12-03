@@ -33,14 +33,36 @@ function resolveChromiumPath(){
   return undefined; // Playwright usa su propio default si no hay ninguno
 }
 
-const INDEX_HTML_PATH = path.join(__dirname, '..', '..', 'index.html');
+const REPO_ROOT = path.join(__dirname, '..', '..');
+const INDEX_HTML_PATH = path.join(REPO_ROOT, 'index.html');
+
+const STATIC_CONTENT_TYPES = { '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.svg':'image/svg+xml', '.ico':'image/x-icon', '.json':'application/json', '.webmanifest':'application/manifest+json' };
 
 // Sirve index.html en memoria — evita depender de un proceso aparte
 // (`python3 -m http.server`) que hay que recordar levantar y matar.
+// Fix (hallazgo real durante trabajo de UX: el logo de la pantalla de login
+// salía como ícono roto en capturas de este harness) — index.html referencia
+// archivos estáticos propios del repo (icon-192.png, manifest, etc.) con
+// rutas relativas; servir solo el HTML los rompe en cualquier captura o
+// test que dependa de cómo se ve realmente la página. Cualquier ruta que NO
+// sea exactamente "/" se busca primero como archivo real dentro del repo
+// (mismo directorio que index.html) antes de caer de vuelta al HTML.
 function serveIndexHtml(port){
   return new Promise((resolve, reject) => {
     const html = fs.readFileSync(INDEX_HTML_PATH);
     const server = http.createServer((req, res) => {
+      const reqPath = (req.url || '/').split('?')[0];
+      if(reqPath !== '/' && reqPath !== '/index.html'){
+        // path.normalize + chequeo de prefijo: nunca servir nada fuera de REPO_ROOT,
+        // aunque la URL venga con "../" (no hay nada sensible acá, pero es gratis hacerlo bien).
+        const filePath = path.normalize(path.join(REPO_ROOT, decodeURIComponent(reqPath)));
+        if(filePath.startsWith(REPO_ROOT) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()){
+          const ext = path.extname(filePath);
+          res.writeHead(200, { 'Content-Type': STATIC_CONTENT_TYPES[ext] || 'application/octet-stream' });
+          res.end(fs.readFileSync(filePath));
+          return;
+        }
+      }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(html);
     });
