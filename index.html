@@ -12438,11 +12438,27 @@ if('serviceWorker' in navigator){
   });
 }
 
+// Fix (pedido: revisar "la apertura de la app, primera vista"). Sin esto,
+// beforeinstallprompt dispara el banner en TODAS las cargas de página —
+// tocar "Ahora no" solo lo ocultaba para esa carga puntual, así que
+// cualquiera que no instale la app (la mayoría, al menos al principio) lo
+// ve de nuevo cada vez que abre, para siempre. Cooldown de 7 días guardado
+// en localStorage — mismo criterio de "no bloquea nada si falla" que el
+// resto de la app: si el storage está bloqueado (modo privado, etc.), el
+// banner simplemente vuelve a su comportamiento de siempre, no rompe nada.
+const INSTALL_BANNER_COOLDOWN_KEY = 'cslInstallBannerDismissedUntil';
+const INSTALL_BANNER_COOLDOWN_DAYS = 7;
+function _installBannerDismissedRecently(){
+  try{
+    const until = parseInt(localStorage.getItem(INSTALL_BANNER_COOLDOWN_KEY), 10);
+    return !isNaN(until) && Date.now() < until;
+  }catch(e){ return false; }
+}
 let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (e)=>{
   e.preventDefault();
   deferredInstallPrompt = e;
-  document.getElementById('installBanner').style.display = 'flex';
+  if(!_installBannerDismissedRecently()) document.getElementById('installBanner').style.display = 'flex';
 });
 function installApp(){
   document.getElementById('installBanner').style.display = 'none';
@@ -12453,6 +12469,7 @@ function installApp(){
 }
 function dismissInstallBanner(){
   document.getElementById('installBanner').style.display = 'none';
+  try{ localStorage.setItem(INSTALL_BANNER_COOLDOWN_KEY, String(Date.now() + INSTALL_BANNER_COOLDOWN_DAYS*86400000)); }catch(e){ /* modo privado o storage bloqueado — no pasa nada, solo no lo recuerda */ }
 }
 window.addEventListener('appinstalled', ()=>{
   document.getElementById('installBanner').style.display = 'none';

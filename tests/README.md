@@ -9,6 +9,7 @@ node tests/signup-flow.js
 node tests/wod-quality.js
 node tests/monthly-recap.js
 node tests/trial-feature.js
+node tests/install-banner.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -21,6 +22,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **wod-quality.js** — regresión de 2 bugs reales de calidad de WOD reportados con captura: un hold estático (L-sit, Handstand Hold, etc.) como único contenido de un "For Time" Single, y 7 movimientos de alto volumen (Wall Ball, Double Unders, Toes-to-Bar, Chest-to-Bar Pull-up, Kipping Pull-up, GHD Sit-up) capados a 3-6 reps por tener escalera de sustitución para principiante.
 - **monthly-recap.js** — la tarjeta "Tu resumen del mes" de Home (análisis de venta a alumnos: "llevar registros mensuales"). Cubre delta de peso/grasa vs. el mes anterior, PRs del mes calendario deduplicados por movimiento, conteo de días activos, y el estado vacío (debe mostrar CTAs, nunca quedar en blanco).
 - **trial-feature.js** — semana de prueba gratis (gancho de venta). Cubre que "Iniciar prueba" escribe trial_ends_at=hoy+7 con el mismo patrón seguro de update, y que el aviso al alumno en Home solo aparece cuando importa (<=2 días o vencida, nunca con días de sobra) — nada bloquea el acceso automáticamente, es un recordatorio nomás.
+- **install-banner.js** — el banner de "instalar la app" (auditoría de "apertura/primera vista"). Antes reaparecía en TODAS las cargas de página aunque se tocara "Ahora no" — cubre que el cooldown de 7 días en localStorage lo mantiene oculto entre recargas, y que vuelve a aparecer una vez vencido.
 
 ## Por qué existe esta carpeta
 
