@@ -7,6 +7,7 @@ node tests/smoke-views.js
 node tests/crossfit-generator.js
 node tests/signup-flow.js
 node tests/wod-quality.js
+node tests/monthly-recap.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -17,6 +18,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **crossfit-generator.js** — regresión de 2 bugs reales de variabilidad: repetición de Fuerza/Skills en el borde entre semanas, y el pool de movimientos "agotado" que no activaba la red de respaldo por culpa de la ponderación por nivel.
 - **signup-flow.js** — regresión del bug de producción donde los alumnos aparecían como "Alumno" genérico en Mensajes: el nombre tiene que viajar en los metadatos del signUp y, si hay sesión activa, escribirse también directo en `profiles`.
 - **wod-quality.js** — regresión de 2 bugs reales de calidad de WOD reportados con captura: un hold estático (L-sit, Handstand Hold, etc.) como único contenido de un "For Time" Single, y 7 movimientos de alto volumen (Wall Ball, Double Unders, Toes-to-Bar, Chest-to-Bar Pull-up, Kipping Pull-up, GHD Sit-up) capados a 3-6 reps por tener escalera de sustitución para principiante.
+- **monthly-recap.js** — la tarjeta "Tu resumen del mes" de Home (análisis de venta a alumnos: "llevar registros mensuales"). Cubre delta de peso/grasa vs. el mes anterior, PRs del mes calendario deduplicados por movimiento, conteo de días activos, y el estado vacío (debe mostrar CTAs, nunca quedar en blanco).
 
 ## Por qué existe esta carpeta
 

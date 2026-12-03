@@ -552,6 +552,18 @@
       <div id="homeRecords"></div>
     </div>
 
+    <!-- Fix (pedido: "cómo vendérsela a alumnos para que lleven sus registros
+         mensuales" — el análisis identificó que faltaba un momento mensual
+         concreto que mostrar como gancho de venta: la app tenía los datos
+         pero nadie los juntaba en un "así te fue este mes"). A diferencia de
+         homeDashboardCard (se oculta sin ningún RM/score todavía), esta
+         siempre se muestra — si no hay datos del mes, es justamente la
+         oportunidad de pedir que cargue algo, no un motivo para desaparecer. -->
+    <div class="card" id="homeMonthlyRecapCard">
+      <h3 id="homeMonthlyRecapTitle">Tu resumen del mes</h3>
+      <div id="homeMonthlyRecapBody"></div>
+    </div>
+
     <div class="card" id="homeSessionCard" style="display:none;">
       <h3>Sesión de hoy</h3>
       <div id="homeSessionCompact"></div>
@@ -1975,9 +1987,10 @@ async function markCheckinToday(){
 }
 
 async function renderHomeDashboard(){
-  const [{data: scoreData}, checkinsRes] = await Promise.all([
+  const [{data: scoreData}, checkinsRes, {data: bodyData}] = await Promise.all([
     sb.from('scores').select('*').eq('user_id', currentUser.id).order('created_at', {ascending:true}),
     sb.from('checkins').select('checkin_date').eq('user_id', currentUser.id),
+    sb.from('body_entries').select('entry_date,weight,pgc').eq('user_id', currentUser.id).order('entry_date', {ascending:true}),
   ]);
   const allScores = scoreData || [];
   // rm_entries se retiró (ver saveRM) — un 1RM ahora vive en `scores` con
@@ -2010,6 +2023,7 @@ async function renderHomeDashboard(){
         <p>Registra tu primer 1RM o resultado y la próxima vez que abras la app vas a ver tu evolución, como el resto de tus compañeros.</p>
         <button class="btn small" style="margin-top:10px;" onclick="showView('rm')">+ Cargar mi primer 1RM</button>
       </div>`;
+    _renderMonthlyRecap(bodyData || [], [], checkinDates);
     return;
   }
   onboardCard.style.display = 'none';
@@ -2102,10 +2116,81 @@ async function renderHomeDashboard(){
   const statRowEl = document.getElementById('homeStatRow');
   statRowEl.style.gridTemplateColumns = checkinsAvailable ? '1fr 1fr 1fr' : '1fr 1fr';
   statRowEl.innerHTML = `
-    <div class="stat-tile">${icoTrophy}<div class="n">${prsEsteMes}</div><div class="l">PRs / mes</div></div>
+    <div class="stat-tile">${icoTrophy}<div class="n">${prsEsteMes}</div><div class="l">PRs / 30d</div></div>
     <div class="stat-tile">${icoCalendar}<div class="n">${escapeHtml(testLabel)}</div><div class="l">Próx. test</div></div>
     ${streakTile}
   `;
+
+  _renderMonthlyRecap(bodyData || [], achievements, checkinDates);
+}
+
+// Fix (pedido: "cómo vendérsela a alumnos para que lleven sus registros
+// mensuales"). La "PRs / mes" de arriba ya existía pero es rolling 30 días,
+// pensado para el stat-tile chico — este resumen usa MES CALENDARIO a
+// propósito (coincide con el relato "así te fue este diciembre", que es el
+// gancho real: algo concreto que mostrar una vez al mes, no solo un número
+// más en una fila de stats). Reutiliza `achievements` (ya trae isPR
+// calculado en orden cronológico, ver arriba) en vez de recalcular nada.
+function _renderMonthlyRecap(bodyEntries, achievements, checkinDates){
+  const titleEl = document.getElementById('homeMonthlyRecapTitle');
+  const bodyEl = document.getElementById('homeMonthlyRecapBody');
+  if(!titleEl || !bodyEl) return;
+
+  const hoy = new Date();
+  const nombreMes = hoy.toLocaleDateString('es-CL', { month:'long' });
+  titleEl.textContent = `Tu resumen de ${nombreMes.charAt(0).toUpperCase()}${nombreMes.slice(1)}`;
+  const inicioMesStr = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}-01`;
+
+  const filas = [];
+
+  // Peso/grasa: último valor del mes vs. último valor ANTES de empezar el
+  // mes (no el primero del mes — "cuánto cambiaste este mes" se mide contra
+  // dónde arrancaste, no contra el segundo registro que cargaste ya en diciembre).
+  const delMes = bodyEntries.filter(e => e.entry_date >= inicioMesStr);
+  const antesDelMes = bodyEntries.filter(e => e.entry_date < inicioMesStr);
+  if(delMes.length){
+    const actual = delMes[delMes.length-1];
+    const base = antesDelMes.length ? antesDelMes[antesDelMes.length-1] : null;
+    const fmtDelta = (actualVal, baseVal, unidad, decimales) => {
+      if(actualVal===null || actualVal===undefined) return null;
+      if(base && baseVal!==null && baseVal!==undefined){
+        const delta = actualVal - baseVal;
+        const signo = delta > 0 ? '+' : '';
+        return `${actualVal.toFixed(decimales)}${unidad} (${signo}${delta.toFixed(decimales)}${unidad} este mes)`;
+      }
+      return `${actualVal.toFixed(decimales)}${unidad} (primera medición del mes)`;
+    };
+    const pesoTxt = fmtDelta(actual.weight, base?base.weight:null, ' kg', 1);
+    const pgcTxt = fmtDelta(actual.pgc, base?base.pgc:null, '% grasa', 1);
+    if(pesoTxt) filas.push(`<div class="score-item"><span>⚖️ Peso</span><b>${pesoTxt}</b></div>`);
+    if(pgcTxt) filas.push(`<div class="score-item"><span>📊 Composición</span><b>${pgcTxt}</b></div>`);
+  } else {
+    filas.push(`<div class="score-item"><span class="muted">Todavía no cargaste tu peso este mes</span><button type="button" class="btn small secondary" onclick="showView('body')">Cargar</button></div>`);
+  }
+
+  // PRs del mes (mes calendario, no rolling 30 días) — nombres únicos, no una
+  // fila por cada entrada (un mismo movimiento mejorado 2 veces en el mes
+  // cuenta una sola vez en la lista, aunque sí suma al conteo del stat-tile).
+  // localDateStr(new Date(a.date)) y no a.date directo: a.date es un
+  // timestamp UTC (created_at) — comparar el string crudo contra
+  // inicioMesStr (armado en hora LOCAL) corre el riesgo de contar un PR de
+  // la noche del último día del mes anterior como si fuera de este mes,
+  // mismo tipo de bug que ya se encontró antes en initBodyDate/markPaidToday.
+  const prsDelMes = [...new Set(
+    achievements.filter(a => a.isPR && localDateStr(new Date(a.date)) >= inicioMesStr).map(a => a.name)
+  )];
+  if(prsDelMes.length){
+    const lista = prsDelMes.length > 3 ? `${prsDelMes.slice(0,3).join(', ')} y ${prsDelMes.length-3} más` : prsDelMes.join(', ');
+    filas.push(`<div class="score-item"><span>🏆 PRs nuevos</span><b>${escapeHtml(String(prsDelMes.length))} — ${escapeHtml(lista)}</b></div>`);
+  } else {
+    filas.push(`<div class="score-item"><span class="muted">Ningún PR nuevo todavía este mes</span><button type="button" class="btn small secondary" onclick="showView('scores')">Registrar</button></div>`);
+  }
+
+  // Check-ins del mes
+  const checkinsDelMes = checkinDates.filter(d => d >= inicioMesStr).length;
+  filas.push(`<div class="score-item"><span>📅 Días activos</span><b>${checkinsDelMes}</b></div>`);
+
+  bodyEl.innerHTML = filas.join('');
 }
 
 function renderHomeSessionCompact(){
