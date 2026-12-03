@@ -542,6 +542,19 @@
       <p class="muted" id="homeDate" style="margin-top:8px;"></p>
     </div>
 
+    <!-- Fix (pedido: "ofrecer una semana de prueba gratis a alumnos").
+         Decisión explícita de Luis: nada automático bloquea el acceso — hoy
+         NINGUNA cuenta tiene acceso restringido por pago, es manual, él
+         decide. Esto es solo un recordatorio, visible arriba de todo cuando
+         importa (quedan pocos días o ya venció), oculto el resto del tiempo
+         (ver onLoggedIn). -->
+    <div class="card" id="homeTrialCard" style="display:none; border-color:var(--lime);">
+      <h3 id="homeTrialTitle"></h3>
+      <p class="muted" id="homeTrialDesc"></p>
+      <button class="btn small" style="margin-top:10px;" onclick="requestContinueTrial(this)">Quiero seguir</button>
+      <p id="homeTrialMsg" style="font-size:12px; margin-top:8px;"></p>
+    </div>
+
     <div class="card" id="homeOnboardCard" style="display:none;"></div>
 
     <div class="card" id="homeDashboardCard" style="display:none;">
@@ -9619,6 +9632,28 @@ async function changeAthletePlan(athleteId, plan){
   await renderAthletesList();
 }
 
+// Fix (pedido: "ofrecer una semana de prueba gratis a alumnos"). Decisión
+// explícita de Luis: nada automático bloquea el acceso al vencer — es un
+// recordatorio (acá y en Home del alumno, ver onLoggedIn), igual criterio
+// que last_payment_date (tampoco restringe nada por su cuenta). Sin confirm
+// nativo: a diferencia de "Sacar de mi lista" o "Marcar pagado hoy", esto no
+// toca dinero ni saca a nadie de la lista — es una fecha, instantáneamente
+// reversible con "Terminar prueba".
+async function startAthleteTrial(athleteId){
+  const end = new Date(); end.setDate(end.getDate() + 7);
+  const endStr = localDateStr(end);
+  const { error } = await sb.from('profiles').update({ trial_ends_at: endStr }).eq('id', athleteId).eq('coach_id', currentUser.id);
+  if(error){ toast('Error al iniciar la prueba: '+error.message, 'error'); return; }
+  toast(`Prueba gratis iniciada — termina el ${endStr}.`, 'success');
+  await renderAthletesList();
+}
+async function clearAthleteTrial(athleteId){
+  const { error } = await sb.from('profiles').update({ trial_ends_at: null }).eq('id', athleteId).eq('coach_id', currentUser.id);
+  if(error){ toast('Error: '+error.message, 'error'); return; }
+  toast('Prueba terminada.', 'success');
+  await renderAthletesList();
+}
+
 /* ---------------- ALUMNOS: acciones en lote ---------------- */
 // Fix (pedido: marcar pagados y reasignar programa a varios alumnos de una).
 // toggleAthleteSelect/toggleSelectAllAthletes solo tocan el DOM de la barra
@@ -9864,6 +9899,18 @@ async function renderAthletesList(){
       activityColor = a._isInactive ? '#ff8c8c' : '#8fd694';
     }
 
+    // Fix (pedido: "ofrecer una semana de prueba gratis a alumnos") — mismo
+    // criterio que _days/_urgency de pago: comparar fechas a medianoche local
+    // (no new Date() con hora actual) para no desfasarse un día según la hora
+    // en que el coach mire la lista.
+    let trialInfo = null, trialColor = null;
+    if(a.trial_ends_at){
+      const diffDays = Math.round((new Date(a.trial_ends_at+'T00:00:00') - new Date(_todayDateStr()+'T00:00:00')) / 86400000);
+      if(diffDays > 0){ trialInfo = `Prueba: termina en ${diffDays}d`; trialColor = diffDays<=2 ? '#e8d16a' : '#8fd694'; }
+      else if(diffDays === 0){ trialInfo = 'Prueba: termina hoy'; trialColor = '#e8d16a'; }
+      else { trialInfo = `Prueba vencida hace ${Math.abs(diffDays)}d`; trialColor = '#ff8c8c'; }
+    }
+
     return `<div style="padding:10px 0; border-bottom:1px solid var(--border);">
       <div class="athlete-row" style="border:none; padding:0;">
         <div style="display:flex; gap:8px; align-items:flex-start;">
@@ -9873,6 +9920,7 @@ async function renderAthletesList(){
           <br><span class="muted" style="font-size:12px;">Ingresó: ${joinedDate} · ${info}</span>
           <br><span style="font-size:12px; color:${paymentColor};">${paymentInfo}</span>
           <br><span style="font-size:12px; color:${activityColor};">${activityInfo}</span>
+          ${trialInfo ? `<br><span style="font-size:12px; color:${trialColor};">${trialInfo}</span>` : ''}
           </div>
         </div>
         <span style="display:flex; gap:6px; flex-shrink:0; flex-wrap:wrap;">
@@ -9895,6 +9943,9 @@ async function renderAthletesList(){
           <option value="coached" ${a.plan==='coached'?'selected':''}>Con programación</option>
         </select>
         <button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="markPaidToday('${a.id}')">Marcar pagado hoy</button>
+        ${a.trial_ends_at
+          ? `<button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="clearAthleteTrial('${a.id}')">Terminar prueba</button>`
+          : `<button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="startAthleteTrial('${a.id}')">Iniciar prueba (7 días)</button>`}
         <!-- Fix (pedido: "ver cómo puedo borrar alumnos"). Luis eligió que
              "borrar" signifique sacarlo de Mis Alumnos, NO borrar su cuenta
              ni su historial de entrenamiento (eso lo pide el propio alumno
@@ -11923,6 +11974,27 @@ async function requestFullCoaching(btn){
     btn.textContent = textoOriginal;
   }
 }
+// Mismo patrón que requestFullCoaching — manda un mensaje al chat que ya
+// existe, no hay cobro integrado así que cerrar la venta sigue siendo
+// manual, esto solo abre la conversación en el momento justo (prueba por
+// terminar/terminada).
+async function requestContinueTrial(btn){
+  if(btn.disabled) return;
+  btn.disabled = true;
+  const textoOriginal = btn.textContent;
+  btn.textContent = 'Enviando...';
+  const msgEl = document.getElementById('homeTrialMsg');
+  try{
+    const body = 'Hola! Mi semana de prueba está por terminar (o ya terminó) — quiero seguir, ¿cómo sigo?';
+    const { error } = await sb.from('messages').insert({ athlete_id: currentUser.id, sender_id: currentUser.id, body });
+    if(error){ toast('Error al enviar: '+error.message, 'error'); return; }
+    if(msgEl) msgEl.textContent = '✓ Mensaje enviado — tu coach te responde por el chat.';
+    toast('Mensaje enviado a tu coach', 'success');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = textoOriginal;
+  }
+}
 async function refreshUnreadMessagesBadge(){
   const dot = document.getElementById('messagesUnreadDot');
   if(!dot || !currentUser) return;
@@ -12238,6 +12310,25 @@ async function onLoggedIn(user){
   // coacheado ya tiene lo que esto ofrece.
   const upgradeCard = document.getElementById('upgradeCoachingCard');
   if(upgradeCard) upgradeCard.style.display = isTrackingOnly ? 'block' : 'none';
+  // Fix (pedido: "ofrecer una semana de prueba gratis a alumnos") — mismo
+  // criterio "recordatorio, no bloqueo" que last_payment_date (tampoco
+  // restringe nada). Solo se muestra cuando importa: quedan <=2 días, o ya
+  // venció — el resto del tiempo no compite por atención con nada más de Home.
+  const trialCard = document.getElementById('homeTrialCard');
+  if(trialCard){
+    const diffDays = (profile && profile.trial_ends_at)
+      ? Math.round((new Date(profile.trial_ends_at+'T00:00:00') - new Date(_todayDateStr()+'T00:00:00')) / 86400000)
+      : null;
+    if(diffDays !== null && diffDays <= 2){
+      trialCard.style.display = 'block';
+      document.getElementById('homeTrialTitle').textContent = diffDays >= 0
+        ? (diffDays===0 ? 'Tu prueba termina hoy' : `Tu prueba termina en ${diffDays} día${diffDays>1?'s':''}`)
+        : `Tu prueba terminó hace ${Math.abs(diffDays)} día${Math.abs(diffDays)>1?'s':''}`;
+      document.getElementById('homeTrialDesc').textContent = '¿Seguimos? Avisale a tu coach para no perder tu seguimiento.';
+    } else {
+      trialCard.style.display = 'none';
+    }
+  }
   document.getElementById('homeUserEmail').textContent = user.email;
   const wus = document.getElementById('weightUnitSelect'); if(wus) wus.value = currentWeightUnit;
   const wl = document.getElementById('rmWeightLabel'); if(wl) wl.textContent = `Peso (${currentWeightUnit})`;
