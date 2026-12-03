@@ -11,6 +11,7 @@ node tests/monthly-recap.js
 node tests/trial-feature.js
 node tests/install-banner.js
 node tests/branding-fallback.js
+node tests/ranking-type-mismatch.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -25,6 +26,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **trial-feature.js** — semana de prueba gratis (gancho de venta). Cubre que "Iniciar prueba" escribe trial_ends_at=hoy+7 con el mismo patrón seguro de update, y que el aviso al alumno en Home solo aparece cuando importa (<=2 días o vencida, nunca con días de sobra) — nada bloquea el acceso automáticamente, es un recordatorio nomás.
 - **install-banner.js** — el banner de "instalar la app" (auditoría de "apertura/primera vista"). Antes reaparecía en TODAS las cargas de página aunque se tocara "Ahora no" — cubre que el cooldown de 7 días en localStorage lo mantiene oculto entre recargas, y que vuelve a aparecer una vez vencido.
 - **branding-fallback.js** — el encabezado de marca (auditoría de "apertura/primera vista"). Un alumno sin coach vinculado (coach_id null — pasa con "Sacar de mi lista", o con una cuenta huérfana del link mágico) mostraba su PROPIO nombre como si fuera su coach ("Coach Daniel"). Cubre que sin coach vinculado queda el default "CSL Training / Coach Luis Casali", y que con coach vinculado se sigue mostrando la marca de ESE coach.
+- **ranking-type-mismatch.js** — el Ranking (coach). Si dos alumnos comparten el nombre de un movimiento pero uno lo cargó con un score_type distinto (typo, u otro ejercicio con el mismo nombre), esa entrada podía ganar la medalla de oro con un valor sin sentido (un "102" de carga leído como "01:42" de tiempo). Cubre que la entrada con tipo distinto queda excluida, y el ranking entre tiempos reales queda correcto.
 
 ## Por qué existe esta carpeta
 

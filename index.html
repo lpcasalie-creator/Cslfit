@@ -10154,9 +10154,22 @@ async function loadRanking(){
   const nombrePorId = {}; (athletes||[]).forEach(a=>{ nombrePorId[a.id] = a.full_name || 'Alumno'; });
   const { data: scores, error } = await sb.from('scores').select('*').in('user_id', athleteIds).eq('name', nombre);
   if(error){ el.innerHTML = `<p class="muted">Error: ${error.message}</p>`; return; }
-  const rows = scores || [];
-  if(!rows.length){ el.innerHTML = emptyStateHtml('Sin registros para este movimiento.'); return; }
-  const scoreType = rows[0].score_type;
+  const rowsAll = scores || [];
+  if(!rowsAll.length){ el.innerHTML = emptyStateHtml('Sin registros para este movimiento.'); return; }
+  // Fix (hallazgo real, verificado: un alumno con "102" cargado como tipo
+  // "Carga" ganaba la medalla de oro de "Fran" por delante de un 5:30 real,
+  // porque esto tomaba scoreType de rows[0] a ciegas y lo aplicaba a TODOS —
+  // "102" interpretado como tiempo da "01:42", un resultado absurdo que
+  // además gana. Distintos alumnos pueden compartir nombre de movimiento con
+  // un score_type distinto entre sí (typo al cargar, u otro ejercicio que
+  // coincide en nombre) — mismo hallazgo que ya forzó el fix de
+  // drawScoreChart ("un registro viejo mal tipeado tapaba el gráfico
+  // completo"). El tipo "oficial" se toma de la entrada MÁS RECIENTE (mismo
+  // criterio que el chart), y se descartan del ranking las que no coincidan
+  // — no se intenta rankearlas igual, un ranking mixto no es comparable.
+  const rowsOrdenadas = rowsAll.slice().sort((a,b)=> new Date(b.created_at) - new Date(a.created_at));
+  const scoreType = rowsOrdenadas[0].score_type;
+  const rows = rowsAll.filter(s => s.score_type === scoreType);
   if(scoreType === 'rounds_reps'){
     el.innerHTML = '<p class="muted" style="font-size:12px;">Este tipo de resultado (rondas+reps) no se puede rankear de forma justa entre WODs con escalamientos distintos.</p>';
     return;
