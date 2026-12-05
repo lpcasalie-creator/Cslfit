@@ -10457,6 +10457,54 @@ const PATTERN_LABELS = {
   plyo:'Pliométrico', skill:'Skill', combo:'Complejo',
 };
 
+// Fix (pedido: "que en los ejercicios salieran los grupos musculares") — dato
+// nuevo, no existe en ningún lado del catálogo todavía (MOVEMENT_PATTERN es
+// patrón BIOMECÁNICO — "Empuje" mezcla Pecho y Hombros en el mismo balde, no
+// sirve para esto sin más detalle). Clasificación por grupo PRINCIPAL según
+// biomecánica estándar de fuerza y acondicionamiento — los levantamientos
+// olímpicos y sus complejos/combos se agrupan en "Cuerpo completo" en vez de
+// forzarlos a un solo músculo, igual que los movimientos de gimnasia que
+// combinan tirón+empuje (muscle-up) o son full-body (burpee). Revisar y
+// corregir según tu criterio de coach — esto es una clasificación de
+// referencia, no la última palabra.
+const MOVEMENT_MUSCLE_GROUP = {
+  'Air Squat':'Piernas', 'Pistol (Single-Leg Squat)':'Piernas', 'Push-up':'Pecho', 'Hand-Release Push-up':'Pecho', 'Deficit Push-up':'Pecho',
+  'Ring Row':'Espalda', 'Strict Pull-up':'Espalda', 'Kipping Pull-up':'Espalda', 'Butterfly Pull-up':'Espalda', 'Chest-to-Bar Pull-up':'Espalda',
+  'Weighted Pull-up':'Espalda', 'Toes-to-Bar':'Core', 'Knees-to-Elbows':'Core', 'Ring Dip':'Pecho', 'Bar Dip':'Pecho',
+  'Strict Muscle-up':'Cuerpo completo', 'Kipping Muscle-up':'Cuerpo completo', 'Ring Muscle-up':'Cuerpo completo', 'Bar Muscle-up':'Cuerpo completo',
+  'Strict Handstand Push-up':'Hombros', 'Kipping HSPU':'Hombros', 'Deficit HSPU':'Hombros', 'Handstand Hold':'Hombros', 'Handstand Walk':'Hombros',
+  'Press to Handstand':'Hombros', 'Wall Walk':'Hombros', 'Pike Push-up':'Hombros', 'Rope Climb':'Espalda', 'Legless Rope Climb':'Espalda',
+  'GHD Sit-up':'Core', 'Sit-up':'Core', 'V-up':'Core', 'Back Extension':'Piernas', 'Hip Extension':'Piernas', 'L-sit':'Core', 'Skin the Cat':'Cuerpo completo',
+  'Box Jump':'Piernas', 'Box Jump-Over':'Piernas', 'Box Step-up':'Piernas', 'Broad Jump':'Piernas', 'Burpee':'Cuerpo completo', 'Bar-Facing Burpee':'Cuerpo completo', 'Burpee Box Jump-Over':'Cuerpo completo',
+  'Walking Lunge':'Piernas', 'Reverse Lunge':'Piernas', 'Overhead Lunge':'Piernas',
+  'Snatch':'Cuerpo completo', 'Power Snatch':'Cuerpo completo', 'Muscle Snatch':'Cuerpo completo', 'Hang Snatch':'Cuerpo completo', 'Hang Power Snatch':'Cuerpo completo', 'Snatch Pull':'Cuerpo completo',
+  'Snatch Balance':'Cuerpo completo', 'Overhead Squat':'Piernas', 'Clean':'Cuerpo completo', 'Power Clean':'Cuerpo completo', 'Hang Clean':'Cuerpo completo', 'Hang Power Clean':'Cuerpo completo',
+  'Clean Pull':'Cuerpo completo', 'Squat Clean':'Cuerpo completo', 'Clean and Jerk':'Cuerpo completo', 'Split Jerk':'Cuerpo completo', 'Power Jerk':'Cuerpo completo', 'Push Jerk':'Cuerpo completo',
+  'Push Press':'Hombros', 'Strict Press (Shoulder Press)':'Hombros', 'Behind-the-Neck Snatch/Jerk':'Cuerpo completo',
+  'Back Squat':'Piernas', 'Front Squat':'Piernas', 'Deadlift':'Piernas', 'Sumo Deadlift':'Piernas', 'Sumo Deadlift High Pull':'Piernas',
+  'Romanian Deadlift':'Piernas', 'Stiff-Legged Deadlift':'Piernas', 'Good Morning':'Piernas', 'Bulgarian Split Squat':'Piernas',
+  'Bench Press':'Pecho', 'Close-Grip Bench Press':'Pecho', 'Incline Bench Press':'Pecho', 'Floor Press':'Pecho',
+  'Barbell Row':'Espalda', 'Pendlay Row':'Espalda', 'One-Arm Dumbbell Row':'Espalda', 'Glute-Ham Raise':'Piernas', 'Reverse Hyper':'Piernas',
+  'Running':'Cardio', 'Rowing':'Cardio', 'Assault Bike / Airbike':'Cardio', 'Ski Erg':'Cardio',
+  'Jump Rope':'Cardio', 'Double Unders':'Cardio', 'Triple Unders':'Cardio', 'Swimming':'Cardio',
+  'KB Swing (Russian)':'Piernas', 'KB Swing (American)':'Piernas', 'KB Snatch':'Cuerpo completo', 'KB Clean':'Cuerpo completo', 'KB Goblet Squat':'Piernas',
+  'KB Turkish Get-up':'Cuerpo completo', 'DB Snatch':'Cuerpo completo', 'DB Clean':'Cuerpo completo', 'DB Clean and Jerk':'Cuerpo completo', 'DB Thruster':'Cuerpo completo',
+  'DB Man-Maker':'Cuerpo completo', 'Devil Press':'Cuerpo completo', 'Farmers Carry':'Core', 'Overhead Carry':'Hombros', 'Suitcase Carry':'Core',
+  'Thruster':'Cuerpo completo', 'Wall Ball':'Cuerpo completo', 'Medicine Ball Clean':'Cuerpo completo', 'Squat Clean Thruster':'Cuerpo completo', 'Bear Complex':'Cuerpo completo',
+  'Curtis P (Power Clean + Lunge + Push Press)':'Cuerpo completo', 'Hang Squat Clean':'Cuerpo completo', 'Clean + Jerk Complex':'Cuerpo completo',
+  'Snatch + Overhead Squat Complex':'Cuerpo completo', 'Sled Push':'Piernas', 'Sled Drag':'Piernas',
+};
+// Colores por grupo — mismo criterio que ya usa el resto de badges de esta
+// vista (grises, el lima queda reservado para acentos reales), pero un tono
+// distinto por grupo para que se puedan distinguir de un vistazo al filtrar
+// visualmente una lista larga, sin usar ningún color nuevo fuera de la
+// paleta ya establecida en otras partes de la app (verde/amarillo/rojo de
+// estado, blanco/gris de texto).
+const MUSCLE_GROUP_COLORS = {
+  'Piernas':'#8fd694', 'Espalda':'#7ec8e3', 'Pecho':'#e8a0a0', 'Hombros':'#e8d16a',
+  'Core':'#c9a0e8', 'Cardio':'#bbbbbb', 'Cuerpo completo':'#CCFF00',
+};
+
 // Progresiones de escalamiento para los movimientos avanzados donde más se necesitan
 const MOVEMENT_SCALING = {
   'Ring Muscle-up': [
@@ -11015,6 +11063,12 @@ function renderMovList(){
         // gris ya existentes (sin introducir un color nuevo — el lima queda
         // reservado para acentos reales, no para 352 badges repetidos).
         const patternBadge = pattern ? `<span class="badge" style="background:transparent; border:1px solid var(--gray-dim); color:var(--gray); font-size:10px; margin-left:6px;">${PATTERN_LABELS[pattern]||pattern}</span>` : '';
+        // Fix (pedido: "que en los ejercicios salieran los grupos
+        // musculares") — ver MOVEMENT_MUSCLE_GROUP. Color propio por grupo
+        // (no el gris genérico del patrón) para que se distinga de un
+        // vistazo cuál músculo trabaja cada ejercicio en una lista larga.
+        const muscleGroup = MOVEMENT_MUSCLE_GROUP[m];
+        const muscleBadge = muscleGroup ? `<span class="badge" style="background:transparent; border:1px solid ${MUSCLE_GROUP_COLORS[muscleGroup]||'var(--gray-dim)'}; color:${MUSCLE_GROUP_COLORS[muscleGroup]||'var(--gray)'}; font-size:10px; margin-left:6px;">${muscleGroup}</span>` : '';
         const scaling = MOVEMENT_SCALING[m];
         const scalingHtml = scaling ? `
           <div style="margin-top:6px;">
@@ -11025,7 +11079,7 @@ function renderMovList(){
           </div>` : '';
         return `<div class="score-item" style="flex-direction:column; align-items:flex-start;">
           <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
-            <span>${m}${patternBadge}</span>
+            <span>${m}${muscleBadge}${patternBadge}</span>
             <a href="${ytSearchUrl(m, source)}" target="_blank" rel="noopener" style="color:var(--lime); font-size:11px; text-decoration:none; flex-shrink:0;">▶ Video</a>
           </div>
           ${scalingHtml}
