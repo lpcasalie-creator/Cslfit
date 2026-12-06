@@ -1239,8 +1239,15 @@
          (184px) para vivir directo en la sección, que sí cubre todo el largo de
          la lista de movimientos; si no, dejaba de pegarse apenas se pasaba esa
          tarjeta. -->
+    <!-- Fix (pedido: "que eso salga primero... al fondo se pierde" — el badge
+         de grupo muscular quedaba enterrado adentro de cada fila, en una
+         vista de ~19.000px: encontrar "todo lo de piernas" significaba
+         scrollear la lista entera). Chips de filtro por grupo muscular en el
+         mismo header pegajoso que ya usa el buscador — un click filtra toda
+         la lista al instante, sin scroll. -->
     <div style="position:sticky; top:var(--header-h); z-index:10; background:var(--bg); padding:10px 18px; margin:0 -18px;">
       <input type="text" id="movSearch" placeholder="Buscar movimiento..." aria-label="Buscar movimiento" oninput="renderMovListDebounced()" style="margin:0;">
+      <div id="movMuscleFilters" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;"></div>
     </div>
     <div class="card">
       <button class="btn has-icon" style="margin-top:0;" onclick="openScalingGuide()"><svg class="btnicon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Guía de escalamiento completa (imprimir / PDF)</button>
@@ -11041,15 +11048,42 @@ function debounce(fn, ms){
   return (...args) => { clearTimeout(t); t = setTimeout(()=>fn(...args), ms); };
 }
 function renderMov(){
+  renderMovMuscleFilters();
   renderMovList();
   renderMovBenchmarks();
+}
+// Fix (pedido: "que eso salga primero... al fondo se pierde") — orden fijo,
+// no alfabético: de mayor a menor masa muscular/frecuencia de uso real en
+// programación, con "Cuerpo completo" último porque es la categoría más
+// amplia/menos específica, pensada para cuando ya se descartó un grupo puntual.
+const MUSCLE_GROUP_FILTER_ORDER = ['Piernas','Espalda','Pecho','Hombros','Core','Cardio','Cuerpo completo'];
+let _movMuscleFilter = null;
+function renderMovMuscleFilters(){
+  const el = document.getElementById('movMuscleFilters');
+  if(!el) return;
+  // Fix (bug propio encontrado al probar): JSON.stringify(label) imprime
+  // comillas DOBLES — dentro de un onclick="..." (también comillas dobles)
+  // cortaba el atributo ahí mismo, dejando HTML roto ("Unexpected end of
+  // input" al clickear). onclick con comillas simples evita el choque; los
+  // 7 labels son texto fijo del propio código (nunca contienen comilla
+  // simple), no hace falta escapar nada más.
+  const chip = (label, activo) => `<button type="button" class="btn small ${activo?'':'secondary'}" style="margin:0; padding:5px 10px; font-size:11px; width:auto; ${activo?`background:${MUSCLE_GROUP_COLORS[label]||'var(--lime)'}; border-color:${MUSCLE_GROUP_COLORS[label]||'var(--lime)'}; color:#000;`:`border-color:${MUSCLE_GROUP_COLORS[label]||'var(--gray-dim)'}; color:${MUSCLE_GROUP_COLORS[label]||'var(--gray)'};`}" onclick='toggleMovMuscleFilter(${JSON.stringify(label)})'>${label}</button>`;
+  el.innerHTML = MUSCLE_GROUP_FILTER_ORDER.map(g => chip(g, _movMuscleFilter===g)).join('');
+}
+function toggleMovMuscleFilter(group){
+  _movMuscleFilter = (_movMuscleFilter === group) ? null : group;
+  renderMovMuscleFilters();
+  renderMovList();
+  // El filtro cambia qué hay en pantalla — sin esto, "Piernas" te deja
+  // mirando donde estaba el buscador, no el resultado filtrado recién armado.
+  document.getElementById('movList').scrollIntoView({ behavior:'smooth', block:'start' });
 }
 const renderMovListDebounced = debounce(renderMovList, 150);
 function renderMovList(){
   const q = (document.getElementById('movSearch')?.value||'').toLowerCase();
   let html = '';
   Object.keys(MOVEMENTS).forEach(cat=>{
-    const items = MOVEMENTS[cat].filter(m=>m.toLowerCase().includes(q));
+    const items = MOVEMENTS[cat].filter(m=>m.toLowerCase().includes(q) && (!_movMuscleFilter || MOVEMENT_MUSCLE_GROUP[m]===_movMuscleFilter));
     if(!items.length) return;
     html += `<h3 style="margin:14px 0 6px;">${cat}</h3>` +
       items.map(m=>{
