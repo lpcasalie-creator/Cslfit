@@ -13,6 +13,7 @@ node tests/install-banner.js
 node tests/branding-fallback.js
 node tests/ranking-type-mismatch.js
 node tests/muscle-groups.js
+node tests/movs-jump-links.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -29,6 +30,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **branding-fallback.js** — el encabezado de marca (auditoría de "apertura/primera vista"). Un alumno sin coach vinculado (coach_id null — pasa con "Sacar de mi lista", o con una cuenta huérfana del link mágico) mostraba su PROPIO nombre como si fuera su coach ("Coach Daniel"). Cubre que sin coach vinculado queda el default "CSL Training / Coach Luis Casali", y que con coach vinculado se sigue mostrando la marca de ESE coach.
 - **ranking-type-mismatch.js** — el Ranking (coach). Si dos alumnos comparten el nombre de un movimiento pero uno lo cargó con un score_type distinto (typo, u otro ejercicio con el mismo nombre), esa entrada podía ganar la medalla de oro con un valor sin sentido (un "102" de carga leído como "01:42" de tiempo). Cubre que la entrada con tipo distinto queda excluida, y el ranking entre tiempos reales queda correcto.
 - **muscle-groups.js** — los grupos musculares en Movimientos (pedido: "que en los ejercicios salieran los grupos musculares", luego "que eso salga primero... al fondo se pierde"). Cubre cobertura completa (todo movimiento del catálogo tiene un grupo asignado, sin sobrantes), que el badge se renderiza en la lista, y que los chips de filtro por grupo filtran y des-filtran correctamente.
+- **movs-jump-links.js** — los accesos directos ("Saltar a: Cómo escalar · Girls WODs · Hero WODs · Conversión de cardio") en el header pegajoso de Movimientos — mismo pedido de encontrar sin scrollear, aplicado a las secciones de referencia que no son ejercicios individuales. Cubre que cada link hace scroll hasta la tarjeta correcta.
 
 ## Por qué existe esta carpeta
 

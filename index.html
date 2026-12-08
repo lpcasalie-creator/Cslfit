@@ -1248,13 +1248,25 @@
     <div style="position:sticky; top:var(--header-h); z-index:10; background:var(--bg); padding:10px 18px; margin:0 -18px;">
       <input type="text" id="movSearch" placeholder="Buscar movimiento..." aria-label="Buscar movimiento" oninput="renderMovListDebounced()" style="margin:0;">
       <div id="movMuscleFilters" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;"></div>
+      <!-- Fix (pedido: captura de "Badger"/Conversión de Cardio perdidos en el
+           fondo de la vista — mismo problema que ya resolvieron los chips de
+           músculo, aplicado acá a las secciones de referencia que no son
+           "ejercicios" individuales y por eso no tienen grupo muscular).
+           Mismo criterio visual que "Ver escalamiento ▼": link de texto lima,
+           no un botón — son accesos de salto, no una acción sobre datos. -->
+      <p style="font-size:11px; color:var(--gray-dim); margin-top:8px; margin-bottom:0;">Saltar a:
+        <button type="button" class="del" style="color:var(--lime);" onclick="document.getElementById('movScalingCard').scrollIntoView({behavior:'smooth'})">Cómo escalar</button> ·
+        <button type="button" class="del" style="color:var(--lime);" onclick="document.getElementById('movGirlsCard').scrollIntoView({behavior:'smooth'})">Girls WODs</button> ·
+        <button type="button" class="del" style="color:var(--lime);" onclick="document.getElementById('movHeroCard').scrollIntoView({behavior:'smooth'})">Hero WODs</button> ·
+        <button type="button" class="del" style="color:var(--lime);" onclick="document.getElementById('movCardioCard').scrollIntoView({behavior:'smooth'})">Conversión de cardio</button>
+      </p>
     </div>
     <div class="card">
       <button class="btn has-icon" style="margin-top:0;" onclick="openScalingGuide()"><svg class="btnicon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Guía de escalamiento completa (imprimir / PDF)</button>
     </div>
     <div class="card" id="movList"></div>
 
-    <div class="card">
+    <div class="card" id="movScalingCard">
       <h3>Cómo escalar</h3>
       <p class="muted">Antes de escalar cualquier movimiento o WOD, hazte estas 3 preguntas:</p>
       <ol style="margin:10px 0 12px 18px; font-size:13px; color:var(--gray); line-height:1.6;">
@@ -1274,16 +1286,16 @@
       </ul>
     </div>
 
-    <div class="card">
+    <div class="card" id="movGirlsCard">
       <h3>Girls WODs</h3>
       <div id="girlsList"></div>
     </div>
-    <div class="card">
+    <div class="card" id="movHeroCard">
       <h3>Hero WODs</h3>
       <div id="heroList"></div>
     </div>
 
-    <div class="card">
+    <div class="card" id="movCardioCard">
       <h3>Conversión de cardio</h3>
       <p class="muted">Equivalencias entre máquinas y carrera, para cuando falta una o hay que escalar sobre la marcha. Formato Rx hombres/mujeres.</p>
       <p class="muted" style="margin:10px 0 4px; color:var(--white); font-weight:600;">Calorías (Remo / Bike Erg / Ski Erg  ↔  Assault Bike)</p>
