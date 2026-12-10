@@ -15,6 +15,7 @@ node tests/ranking-type-mismatch.js
 node tests/muscle-groups.js
 node tests/movs-jump-links.js
 node tests/athletes-list-xss.js
+node tests/hyrox-generator.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -33,6 +34,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **muscle-groups.js** — los grupos musculares en Movimientos (pedido: "que en los ejercicios salieran los grupos musculares", luego "que eso salga primero... al fondo se pierde"). Cubre cobertura completa (todo movimiento del catálogo tiene un grupo asignado, sin sobrantes), que el badge se renderiza en la lista, y que los chips de filtro por grupo filtran y des-filtran correctamente.
 - **movs-jump-links.js** — los accesos directos ("Saltar a: Cómo escalar · Girls WODs · Hero WODs · Conversión de cardio") en el header pegajoso de Movimientos — mismo pedido de encontrar sin scrollear, aplicado a las secciones de referencia que no son ejercicios individuales. Cubre que cada link hace scroll hasta la tarjeta correcta.
 - **athletes-list-xss.js** — auditoría de seguridad (XSS) en la lista de Alumnos del coach. El nombre del alumno (full_name) es texto libre que el propio alumno elige al registrarse, y se renderizaba sin escapar en la fila visible (sí se escapaba, dos líneas más abajo, para el aria-label del mismo campo). Cubre que un nombre con HTML/JS (`<img src=x onerror=...>`) queda escapado como texto y nunca se ejecuta en el navegador del coach.
+- **hyrox-generator.js** — el generador automático de HYROX (pedido: "generador de HYROX de cero"). Cubre que genera sin errores para 3/4/5 días/semana, que la semana de test pone la simulación completa de carrera en el ÚLTIMO día (no repite la carrera entera varias veces en la misma semana — los días anteriores son de llegada fresca) y que menciona anotar el tiempo en la pestaña HYROX, y que hay variedad real de postas entre semanas.
 
 ## Por qué existe esta carpeta
 

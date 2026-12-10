@@ -1054,6 +1054,7 @@
           <option value="gimnasia">Gimnasia</option>
           <option value="cardio">Cardio</option>
           <option value="musculacion">Musculación</option>
+          <option value="hyrox">HYROX</option>
         </select>
         <div class="grid2">
           <div><label>N° de semanas</label><input type="number" id="genWeeks" min="2" max="12" value="4"></div>
@@ -5096,6 +5097,178 @@ GENERATORS.general = [
   GENERATORS.fuerza[1],
 ];
 
+/* ================= HYROX =================
+   Enfoque nuevo, independiente — mismo patrón de fábrica que Cardio/Musculación
+   (GENERATORS.hyrox = array de 5 funciones día). No pasa por el catálogo propio
+   de CrossFit ni por GEN_POOLS/MUSC_POOLS.
+   Las 8 postas oficiales en orden de carrera reutilizan los mismos nombres de
+   movimiento de MOVEMENTS (Sled Push, Farmers Carry, Wall Ball, Rowing, Ski Erg)
+   para que el historial/RM del atleta quede unificado. "Sled Pull" (la posta
+   real) es el mismo movimiento que el catálogo ya tiene como "Sled Drag" — no
+   se duplica, sólo se aclara en el texto de la sesión. */
+// `dist` es la distancia/reps OFICIAL de carrera (una sola vez, como en la
+// carrera real) — se usa en Simulación/Test. `train` es una fracción pensada
+// para repetirse varias rondas (Postas/Roxzone): usar la distancia oficial
+// completa en cada ronda de 4-8 rondas da un volumen irreal (ej. 7x100 Wall
+// Ball reps = 700 reps en un solo día de accesorio).
+const HYROX_STATION_POOL = [
+  { mov:'Ski Erg',           label:'SkiErg',            dist:'1000m',       train:'250m' },
+  { mov:'Sled Push',         label:'Sled Push',         dist:'50m',         train:'25m' },
+  { mov:'Sled Drag',         label:'Sled Pull',         dist:'50m',         train:'25m' },
+  { mov:'Burpee Broad Jump', label:'Burpee Broad Jump', dist:'80m',         train:'20m' },
+  { mov:'Rowing',            label:'Rowing',            dist:'1000m',       train:'250m' },
+  { mov:'Farmers Carry',     label:'Farmers Carry',     dist:'200m',        train:'50m' },
+  { mov:'Sandbag Lunges',    label:'Sandbag Lunges',    dist:'100m',        train:'25m' },
+  { mov:'Wall Ball',         label:'Wall Balls',        dist:'100/75 reps', train:'15 reps' },
+];
+function _hyroxStationLabel(st){ return `${st.label} (${st.dist})`; }
+function _hyroxStationTrainLabel(st){ return `${st.label} (${st.train})`; }
+
+// 1-2 postas por día, rotando semana a semana (mismo mecanismo anti-ciclo-fijo
+// que _cardioMode — ver comentario de _crossfitMix32/_mixIdx).
+function _hyroxPickStations(wi, ti, n, salt){
+  const picked = [];
+  for(let i=0; i<n; i++){
+    const idx = _mixIdx(wi, ti, (salt||0) + i*97);
+    let st = _pick(HYROX_STATION_POOL, idx);
+    let guard = 0;
+    while(picked.some(p=>p.mov===st.mov) && guard<HYROX_STATION_POOL.length){
+      st = _pick(HYROX_STATION_POOL, idx+guard+1); guard++;
+    }
+    picked.push(st);
+  }
+  return picked;
+}
+
+const HYROX_VOLUME = {
+  '30':  { intervalReps:6,  intervalDist:300, roxRounds:4, roxRunM:300, stationRounds:3, longRunMin:15 },
+  '45':  { intervalReps:8,  intervalDist:400, roxRounds:5, roxRunM:400, stationRounds:4, longRunMin:22 },
+  '60':  { intervalReps:10, intervalDist:400, roxRounds:6, roxRunM:400, stationRounds:4, longRunMin:30 },
+  '90':  { intervalReps:12, intervalDist:600, roxRounds:7, roxRunM:500, stationRounds:5, longRunMin:45 },
+  '120': { intervalReps:14, intervalDist:600, roxRounds:8, roxRunM:600, stationRounds:6, longRunMin:60 },
+};
+// Progresión semanal — mismo criterio que _cardioVol (ver ese comentario).
+function _hyroxVol(opts, wi){
+  const b = HYROX_VOLUME[opts.duration] || HYROX_VOLUME['60'];
+  let f = 1;
+  if(opts.level === 'principiante') f *= 0.7;
+  if(opts.level === 'avanzado')     f *= 1.15;
+  if(opts.goal === 'grasa')         f *= 1.1;
+  if(opts.priorFeedback === 'dificil') f *= 0.9;
+  if(opts.priorFeedback === 'facil')   f *= 1.08;
+  const prog = 1 + Math.min(wi, 3) * 0.08;
+  return {
+    intervalReps:  Math.max(4, Math.round(b.intervalReps * f * prog)),
+    intervalDist:  b.intervalDist,
+    roxRounds:     Math.max(3, Math.round(b.roxRounds * f * prog)),
+    roxRunM:       b.roxRunM,
+    stationRounds: Math.max(2, Math.round(b.stationRounds * f * prog)),
+    longRunMin:    Math.max(10, Math.round(b.longRunMin * f * prog)),
+  };
+}
+// No hay 1RM de referencia para postas de HYROX (no son levantamientos con
+// carga fija) — la carga se describe por esfuerzo/RPE según nivel, mismo
+// criterio que el resto del generador cuando no hay dato de RM disponible.
+const HYROX_EFFORT_BY_LEVEL = {
+  principiante: 'técnica + carga moderada (RPE 5-6) — priorizar la forma sobre la velocidad',
+  intermedio:   'carga moderada-alta (RPE 7)',
+  avanzado:     'carga/ritmo de competencia (RPE 8-9)',
+};
+const HYROX_DOMAIN_BY_KIND  = { intervalos:'corto', postas:'corto', roxzone:'medio', largo:'largo', simulacion:'largo' };
+const HYROX_PATTERN_BY_KIND = { intervalos:'monostructural', postas:'full_body', roxzone:'monostructural', largo:'monostructural', simulacion:'monostructural' };
+
+function _hyroxDay(kind){
+  return function(wi, isTest, opts, ti){
+    const v = _hyroxVol(opts, wi);
+    const effort = HYROX_EFFORT_BY_LEVEL[opts.level] || HYROX_EFFORT_BY_LEVEL.intermedio;
+
+    if(isTest){
+      // Fix (sentido físico real): antes esto repetía la MISMA simulación
+      // completa en cada día de la semana de test — nadie hace una carrera de
+      // HYROX entera 3-5 veces en una semana. Sólo el último día de esa semana
+      // es la simulación real; los anteriores son de llegada fresca (mismo
+      // criterio "sin trabajo de fuerza — llegar descansado" que ya usan
+      // _cardioDay/_fuerzaDay en su semana de test).
+      const daysPerWeek = opts.daysPerWeek || 3;
+      const isRaceDay = (ti === daysPerWeek - 1);
+      if(isRaceDay){
+        const orden = HYROX_STATION_POOL.map(s=>_hyroxStationLabel(s)).join(' → ');
+        const lF = "Sin trabajo de fuerza extra — llegar descansado al test";
+        const lS = "Calentamiento progresivo 12' + técnica de transición corrida→posta";
+        const lW = `TEST — Simulación HYROX completa: 8km (8x1km) + las 8 postas oficiales, en orden:\n${orden}\nAl máximo esfuerzo sostenible. Anota el tiempo total y los splits en la pestaña HYROX (tracker) para comparar con tu próximo test.`;
+        const outT = { _pattern:'monostructural', _domain:'largo' };
+        outT._session = _buildSession(outT, {
+          wi, ti, isTest:true, opts, focus:'hyrox', pattern:'monostructural', domain:'largo',
+          strMovements:[ mkMovement({name:lF, pattern:'monostructural', raw:lF}) ],
+          skillMovements:[ mkMovement({name:lS, pattern:'monostructural', raw:lS}) ],
+          wodMovements:[ mkMovement({name:'Simulación HYROX completa', pattern:'monostructural',
+            notes:'Test al máximo esfuerzo — anotar en la pestaña HYROX', raw:lW}) ],
+          strType:'accessory',
+        });
+        return outT;
+      }
+      const stPre = _hyroxPickStations(wi, ti, 1, 41)[0];
+      const lF2 = "Sin trabajo de fuerza — llegar descansado al test";
+      const lS2 = "Movilidad de tobillo/cadera + técnica de transición corrida→posta, liviano";
+      const lW2 = `Pre-test (llegar fresco): 15' trote muy suave Zona 1-2 + 3 x ${_hyroxStationTrainLabel(stPre)} técnica, carga liviana, sin buscar fatiga`;
+      const outP = { _pattern:'monostructural', _domain:'corto' };
+      outP._session = _buildSession(outP, {
+        wi, ti, isTest:true, opts, focus:'hyrox', pattern:'monostructural', domain:'corto',
+        strMovements:[ mkMovement({name:lF2, pattern:'monostructural', raw:lF2}) ],
+        skillMovements:[ mkMovement({name:lS2, pattern:'monostructural', raw:lS2}) ],
+        wodMovements:[ mkMovement({name:'Pre-test — llegada fresca', pattern:'monostructural', raw:lW2}) ],
+        strType:'accessory',
+      });
+      return outP;
+    }
+
+    let piece, skillLine;
+    if(kind === 'intervalos'){
+      piece = `${v.intervalReps} x ${v.intervalDist}m @ ritmo objetivo de carrera — ${effort}\nDescanso 60-90s entre repeticiones\nObjetivo: mantener el mismo split en todas las repeticiones — es el ritmo que después tenés que sostener 8 veces en la carrera real`;
+      skillLine = "Drills de técnica de carrera 3x20m (skipping, talón-glúteo, taloneo) + 3 aceleraciones de 20m";
+    } else if(kind === 'postas'){
+      const stations = _hyroxPickStations(wi, ti, 2, 11);
+      const bloques = stations.map(st=>`${v.stationRounds} x ${_hyroxStationTrainLabel(st)} — ${effort}\nDescanso 90s`).join('\n\n');
+      piece = `Postas — fuerza específica:\n\n${bloques}`;
+      skillLine = "Técnica de transición: 3 rondas de cambio corrida→posta en 20s";
+    } else if(kind === 'roxzone'){
+      const st = _hyroxPickStations(wi, ti, 1, 23)[0];
+      piece = `Roxzone — carrera comprometida:\n${v.roxRounds} rondas:\n${v.roxRunM}m carrera\n${_hyroxStationTrainLabel(st)} — ${effort}\nSin descanso entre corrida y posta · 60-90s entre rondas\nObjetivo: aprender a correr bien con las piernas cansadas de la posta anterior`;
+      skillLine = "Respiración 3:3 en trote suave 4' antes de empezar";
+    } else if(kind === 'largo'){
+      piece = `Carrera continua ${v.longRunMin}' @ 65-75% (Zona 2)\nDebe poder hablarse en frases cortas · NO ir rápido\nObjetivo: construir la base aeróbica que sostiene toda la carrera, no solo el ritmo de una posta`;
+      skillLine = "Movilidad de tobillo y cadera + 2x30s de zancada dinámica";
+    } else { // simulacion — parcial y creciente (no es la semana de test)
+      const half = wi < 2;
+      const nPostas = half ? 4 : 6;
+      const km = half ? 4 : 6;
+      const stations = HYROX_STATION_POOL.slice(0, nPostas).map(s=>_hyroxStationLabel(s)).join(' → ');
+      piece = `Simulación HYROX ${half ? 'parcial (mitad de carrera)' : 'extendida'}: ${km}km (${nPostas}x1km) + ${nPostas} postas, en orden:\n${stations}\nRitmo sostenible, no al máximo — construir la sensación de la carrera real`;
+      skillLine = "Calentamiento progresivo 10' + 2 aceleraciones de 20s";
+    }
+
+    const domain = HYROX_DOMAIN_BY_KIND[kind];
+    const pattern = HYROX_PATTERN_BY_KIND[kind];
+    const out = { _pattern: pattern, _domain: domain };
+    out._session = _buildSession(out, {
+      wi, ti, isTest:false, opts, focus:'hyrox', pattern, domain,
+      strMovements:[ mkMovement({name:"Core: Plancha 3x40s · Dead Bug 3x10/lado", pattern:'core', raw:"Core: Plancha 3x40s · Dead Bug 3x10/lado"}) ],
+      skillMovements:[ mkMovement({name:skillLine, pattern:'monostructural', notes:'Drill técnico', raw:skillLine}) ],
+      wodMovements:[ mkMovement({name:piece.split('\n')[0], pattern, notes:`HYROX — ${kind}`, raw:piece}) ],
+      strType:'accessory',
+    });
+    return out;
+  };
+}
+
+GENERATORS.hyrox = [
+  _hyroxDay('intervalos'),
+  _hyroxDay('postas'),
+  _hyroxDay('roxzone'),
+  _hyroxDay('largo'),
+  _hyroxDay('simulacion'),
+];
+
 /* ================= CROSSFIT — Fase 1: Core WOD Engine =================
    Enfoque nuevo, independiente. NO toca WOD_COMBOS/GEN_POOLS/MUSC_POOLS ni los
    5 enfoques existentes — sólo los REUTILIZA por composición (mismas funciones
@@ -8099,6 +8272,7 @@ const TEMPLATE_LABELS = {
   cardio: ['Intervalos cortos (VO2)','Tempo / umbral','Motor largo (Zona 2)','Rondas mixtas','EMOM'],
   musculacion: ['Push (pecho/hombro/tríceps)','Pull (espalda/bíceps)','Piernas (cuádriceps)','Full Body (circuito)','Cadena posterior'],
   general: ['Fuerza (sentadilla)','Gimnasia (empuje)','Cardio (motor medio)','Musculación (circuito)','Fuerza (empuje)'],
+  hyrox: ['Carrera — Intervalos','Postas — Fuerza específica','Roxzone — Carrera comprometida','Motor aeróbico — Carrera larga','Simulación HYROX'],
 };
 // Dominio energético de cada tipo de día (mismo índice que TEMPLATE_LABELS) — para respetar la regla 50% corto / 25% medio / 25% largo
 const TEMPLATE_DOMAIN = {
@@ -8107,6 +8281,7 @@ const TEMPLATE_DOMAIN = {
   cardio: ['corto','medio','largo','corto','corto'],
   musculacion: ['corto','corto','medio','largo','corto'],
   general: ['corto','corto','medio','largo','corto'],
+  hyrox: ['corto','corto','medio','largo','largo'],
 };
 const DOMAIN_ICON = { corto:'🟢', medio:'🟡', largo:'🔴' };
 // Patrón biomecánico dominante de cada tipo de día — para detectar interferencia si se repite en días de calendario consecutivos
@@ -8116,6 +8291,7 @@ const TEMPLATE_PATTERN = {
   cardio: ['monostructural','monostructural','monostructural','monostructural','monostructural'],
   musculacion: ['push','pull','legs','full_body','posterior'],
   general: ['squat','push','monostructural','full_body','push'],
+  hyrox: ['monostructural','full_body','monostructural','monostructural','monostructural'],
 };
 const PATTERN_NAME = {
   squat:'sentadilla', hinge:'bisagra de cadera', push:'empuje', pull:'jalón', lunge:'zancada',
@@ -10416,6 +10592,7 @@ const MOVEMENTS = {
     'Press to Handstand','Wall Walk','Pike Push-up','Rope Climb','Legless Rope Climb',
     'GHD Sit-up','Sit-up','V-up','Back Extension','Hip Extension','L-sit','Skin the Cat',
     'Box Jump','Box Jump-Over','Box Step-up','Broad Jump','Burpee','Bar-Facing Burpee','Burpee Box Jump-Over',
+    'Burpee Broad Jump',
     'Walking Lunge','Reverse Lunge','Overhead Lunge',
   ],
   'Fuerza': [
@@ -10438,7 +10615,7 @@ const MOVEMENTS = {
     'DB Man-Maker','Devil Press','Farmers Carry','Overhead Carry','Suitcase Carry',
     'Thruster','Wall Ball','Medicine Ball Clean','Squat Clean Thruster','Bear Complex',
     'Curtis P (Power Clean + Lunge + Push Press)','Hang Squat Clean','Clean + Jerk Complex',
-    'Snatch + Overhead Squat Complex','Sled Push','Sled Drag',
+    'Snatch + Overhead Squat Complex','Sled Push','Sled Drag','Sandbag Lunges',
   ],
 };
 
@@ -10452,6 +10629,7 @@ const MOVEMENT_PATTERN = {
   'Press to Handstand':'skill','Wall Walk':'skill','Pike Push-up':'push','Rope Climb':'pull','Legless Rope Climb':'pull',
   'GHD Sit-up':'core','Sit-up':'core','V-up':'core','Back Extension':'hinge','Hip Extension':'hinge','L-sit':'core','Skin the Cat':'skill',
   'Box Jump':'plyo','Box Jump-Over':'plyo','Box Step-up':'lunge','Broad Jump':'plyo','Burpee':'plyo','Bar-Facing Burpee':'plyo','Burpee Box Jump-Over':'plyo',
+  'Burpee Broad Jump':'plyo',
   'Walking Lunge':'lunge','Reverse Lunge':'lunge','Overhead Lunge':'lunge',
   'Snatch':'olympic','Power Snatch':'olympic','Muscle Snatch':'olympic','Hang Snatch':'olympic','Hang Power Snatch':'olympic','Snatch Pull':'olympic',
   'Snatch Balance':'olympic','Overhead Squat':'squat','Clean':'olympic','Power Clean':'olympic','Hang Clean':'olympic','Hang Power Clean':'olympic',
@@ -10468,7 +10646,7 @@ const MOVEMENT_PATTERN = {
   'DB Man-Maker':'combo','Devil Press':'combo','Farmers Carry':'carry','Overhead Carry':'carry','Suitcase Carry':'carry',
   'Thruster':'combo','Wall Ball':'combo','Medicine Ball Clean':'combo','Squat Clean Thruster':'combo','Bear Complex':'combo',
   'Curtis P (Power Clean + Lunge + Push Press)':'combo','Hang Squat Clean':'olympic','Clean + Jerk Complex':'combo',
-  'Snatch + Overhead Squat Complex':'combo','Sled Push':'carry','Sled Drag':'carry',
+  'Snatch + Overhead Squat Complex':'combo','Sled Push':'carry','Sled Drag':'carry','Sandbag Lunges':'lunge',
 };
 const PATTERN_LABELS = {
   squat:'Sentadilla', hinge:'Bisagra de cadera', push:'Empuje', pull:'Jalón', lunge:'Zancada',
@@ -10495,6 +10673,7 @@ const MOVEMENT_MUSCLE_GROUP = {
   'Press to Handstand':'Hombros', 'Wall Walk':'Hombros', 'Pike Push-up':'Hombros', 'Rope Climb':'Espalda', 'Legless Rope Climb':'Espalda',
   'GHD Sit-up':'Core', 'Sit-up':'Core', 'V-up':'Core', 'Back Extension':'Piernas', 'Hip Extension':'Piernas', 'L-sit':'Core', 'Skin the Cat':'Cuerpo completo',
   'Box Jump':'Piernas', 'Box Jump-Over':'Piernas', 'Box Step-up':'Piernas', 'Broad Jump':'Piernas', 'Burpee':'Cuerpo completo', 'Bar-Facing Burpee':'Cuerpo completo', 'Burpee Box Jump-Over':'Cuerpo completo',
+  'Burpee Broad Jump':'Cuerpo completo',
   'Walking Lunge':'Piernas', 'Reverse Lunge':'Piernas', 'Overhead Lunge':'Piernas',
   'Snatch':'Cuerpo completo', 'Power Snatch':'Cuerpo completo', 'Muscle Snatch':'Cuerpo completo', 'Hang Snatch':'Cuerpo completo', 'Hang Power Snatch':'Cuerpo completo', 'Snatch Pull':'Cuerpo completo',
   'Snatch Balance':'Cuerpo completo', 'Overhead Squat':'Piernas', 'Clean':'Cuerpo completo', 'Power Clean':'Cuerpo completo', 'Hang Clean':'Cuerpo completo', 'Hang Power Clean':'Cuerpo completo',
@@ -10511,7 +10690,7 @@ const MOVEMENT_MUSCLE_GROUP = {
   'DB Man-Maker':'Cuerpo completo', 'Devil Press':'Cuerpo completo', 'Farmers Carry':'Core', 'Overhead Carry':'Hombros', 'Suitcase Carry':'Core',
   'Thruster':'Cuerpo completo', 'Wall Ball':'Cuerpo completo', 'Medicine Ball Clean':'Cuerpo completo', 'Squat Clean Thruster':'Cuerpo completo', 'Bear Complex':'Cuerpo completo',
   'Curtis P (Power Clean + Lunge + Push Press)':'Cuerpo completo', 'Hang Squat Clean':'Cuerpo completo', 'Clean + Jerk Complex':'Cuerpo completo',
-  'Snatch + Overhead Squat Complex':'Cuerpo completo', 'Sled Push':'Piernas', 'Sled Drag':'Piernas',
+  'Snatch + Overhead Squat Complex':'Cuerpo completo', 'Sled Push':'Piernas', 'Sled Drag':'Piernas', 'Sandbag Lunges':'Piernas',
 };
 // Colores por grupo — mismo criterio que ya usa el resto de badges de esta
 // vista (grises, el lima queda reservado para acentos reales), pero un tono
@@ -10901,7 +11080,9 @@ function buildMovementCatalog(){
   // box, no algo que un gimnasio con equipo limitado tenga por defecto — mismo
   // criterio ya aplicado a GHD Sit-up (equipment='completo'). Sólo fija equipment,
   // no toca contexts[] ni pattern (ambos ya resueltos arriba de esta función).
-  ['Sled Push', 'Sled Drag'].forEach(name=>{
+  // Sandbag Lunges (agregado para el generador de HYROX) es el mismo caso: un
+  // sandbag tampoco es equipo de gimnasio estándar.
+  ['Sled Push', 'Sled Drag', 'Sandbag Lunges'].forEach(name=>{
     if(catalog[name] && !catalog[name].equipment) catalog[name].equipment = 'completo';
   });
 

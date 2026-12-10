@@ -82,11 +82,11 @@ async function main(){
       incluyeAirSquat: document.getElementById('movList').innerHTML.includes('Air Squat'),
     }));
     console.log('Tras clickear "Pecho" de nuevo (debe quitar el filtro):', JSON.stringify(sinFiltro));
-    assert.strictEqual(sinFiltro.count, 119, 'Clickear el mismo chip de nuevo debería quitar el filtro y mostrar los 119 movimientos');
+    assert.strictEqual(sinFiltro.count, 121, 'Clickear el mismo chip de nuevo debería quitar el filtro y mostrar los 121 movimientos');
     assert.ok(sinFiltro.incluyeAirSquat, '"Air Squat" debería volver a aparecer sin filtro activo');
 
     assert.strictEqual(pageErrors.length, 0, `Errores de página:\n${pageErrors.join('\n')}`);
-    console.log('OK — muscle-groups: cobertura completa (119/119), badges visibles, y los chips de filtro funcionan (filtrar y des-filtrar).');
+    console.log('OK — muscle-groups: cobertura completa (121/121), badges visibles, y los chips de filtro funcionan (filtrar y des-filtrar).');
   } finally {
     await browser.close();
     server.close();
