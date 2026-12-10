@@ -9947,7 +9947,7 @@ async function renderAthletesList(){
         <div style="display:flex; gap:8px; align-items:flex-start;">
           <input type="checkbox" class="athlete-select-check" data-id="${a.id}" ${_selectedAthleteIds.has(a.id)?'checked':''} onchange="toggleAthleteSelect('${a.id}', this.checked)" style="margin-top:3px; flex-shrink:0;" aria-label="Seleccionar a ${escapeHtml(a.full_name || a.email)}">
           <div>
-          <b>${a.full_name || a.email}</b>
+          <b>${escapeHtml(a.full_name || a.email)}</b>
           <br><span class="muted" style="font-size:12px;">Ingresó: ${joinedDate} · ${info}</span>
           <br><span style="font-size:12px; color:${paymentColor};">${paymentInfo}</span>
           <br><span style="font-size:12px; color:${activityColor};">${activityInfo}</span>
