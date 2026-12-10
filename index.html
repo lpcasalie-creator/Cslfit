@@ -5140,12 +5140,26 @@ function _hyroxPickStations(wi, ti, n, salt){
   return picked;
 }
 
+// Fix (feedback real de Luis: "las clases deberían durar una hora") — la
+// primera versión escalaba el volumen con los mismos números "de referencia"
+// que Cardio, pero HYROX reparte el tiempo distinto (rondas cortas con
+// descanso, no un solo bloque largo) y quedaba muy corta de la duración real
+// de clase: un día de Postas con 4 rondas x 2 postas terminaba en ~25-30' de
+// una clase de 60'. Recalibrado con tiempos estimados por unidad (carrera
+// dura ~2' los 400m en intervalos, ~45s una posta corta, descansos de
+// 75-90s) para que el volumen base de cada tipo de día SÍ llene ~60' reales
+// incluyendo warm-up/cooldown (~9' fijos) cuando se elige "60" — con el
+// mismo criterio aplicado proporcionalmente al resto de duraciones.
+// stationCount: Postas ahora rota por 3-4 postas DISTINTAS por sesión (no 2)
+// para llenar el tiempo con variedad en vez de más rondas de las mismas 2.
+// simMaxKm: techo de la Simulación (parcial y creciente) según el tiempo de
+// clase disponible — antes era fijo (4km/6km) sin importar la duración.
 const HYROX_VOLUME = {
-  '30':  { intervalReps:6,  intervalDist:300, roxRounds:4, roxRunM:300, stationRounds:3, longRunMin:15 },
-  '45':  { intervalReps:8,  intervalDist:400, roxRounds:5, roxRunM:400, stationRounds:4, longRunMin:22 },
-  '60':  { intervalReps:10, intervalDist:400, roxRounds:6, roxRunM:400, stationRounds:4, longRunMin:30 },
-  '90':  { intervalReps:12, intervalDist:600, roxRounds:7, roxRunM:500, stationRounds:5, longRunMin:45 },
-  '120': { intervalReps:14, intervalDist:600, roxRounds:8, roxRunM:600, stationRounds:6, longRunMin:60 },
+  '30':  { intervalReps:7,  intervalDist:300, roxRounds:6,  roxRunM:300, stationRounds:3, stationCount:2, longRunMin:20, simMaxKm:3 },
+  '45':  { intervalReps:11, intervalDist:400, roxRounds:9,  roxRunM:400, stationRounds:4, stationCount:3, longRunMin:35, simMaxKm:4 },
+  '60':  { intervalReps:15, intervalDist:400, roxRounds:11, roxRunM:400, stationRounds:5, stationCount:4, longRunMin:48, simMaxKm:6 },
+  '90':  { intervalReps:20, intervalDist:500, roxRounds:15, roxRunM:500, stationRounds:6, stationCount:5, longRunMin:70, simMaxKm:8 },
+  '120': { intervalReps:24, intervalDist:600, roxRounds:18, roxRunM:600, stationRounds:7, stationCount:6, longRunMin:95, simMaxKm:8 },
 };
 // Progresión semanal — mismo criterio que _cardioVol (ver ese comentario).
 function _hyroxVol(opts, wi){
@@ -5163,7 +5177,9 @@ function _hyroxVol(opts, wi){
     roxRounds:     Math.max(3, Math.round(b.roxRounds * f * prog)),
     roxRunM:       b.roxRunM,
     stationRounds: Math.max(2, Math.round(b.stationRounds * f * prog)),
+    stationCount:  Math.min(HYROX_STATION_POOL.length, b.stationCount),
     longRunMin:    Math.max(10, Math.round(b.longRunMin * f * prog)),
+    simMaxKm:      b.simMaxKm,
   };
 }
 // No hay 1RM de referencia para postas de HYROX (no son levantamientos con
@@ -5227,7 +5243,7 @@ function _hyroxDay(kind){
       piece = `${v.intervalReps} x ${v.intervalDist}m @ ritmo objetivo de carrera — ${effort}\nDescanso 60-90s entre repeticiones\nObjetivo: mantener el mismo split en todas las repeticiones — es el ritmo que después tenés que sostener 8 veces en la carrera real`;
       skillLine = "Drills de técnica de carrera 3x20m (skipping, talón-glúteo, taloneo) + 3 aceleraciones de 20m";
     } else if(kind === 'postas'){
-      const stations = _hyroxPickStations(wi, ti, 2, 11);
+      const stations = _hyroxPickStations(wi, ti, v.stationCount, 11);
       const bloques = stations.map(st=>`${v.stationRounds} x ${_hyroxStationTrainLabel(st)} — ${effort}\nDescanso 90s`).join('\n\n');
       piece = `Postas — fuerza específica:\n\n${bloques}`;
       skillLine = "Técnica de transición: 3 rondas de cambio corrida→posta en 20s";
@@ -5238,10 +5254,10 @@ function _hyroxDay(kind){
     } else if(kind === 'largo'){
       piece = `Carrera continua ${v.longRunMin}' @ 65-75% (Zona 2)\nDebe poder hablarse en frases cortas · NO ir rápido\nObjetivo: construir la base aeróbica que sostiene toda la carrera, no solo el ritmo de una posta`;
       skillLine = "Movilidad de tobillo y cadera + 2x30s de zancada dinámica";
-    } else { // simulacion — parcial y creciente (no es la semana de test)
+    } else { // simulacion — parcial y creciente, con techo según el tiempo de clase
       const half = wi < 2;
-      const nPostas = half ? 4 : 6;
-      const km = half ? 4 : 6;
+      const km = half ? Math.max(2, Math.round(v.simMaxKm/2)) : v.simMaxKm;
+      const nPostas = km;
       const stations = HYROX_STATION_POOL.slice(0, nPostas).map(s=>_hyroxStationLabel(s)).join(' → ');
       piece = `Simulación HYROX ${half ? 'parcial (mitad de carrera)' : 'extendida'}: ${km}km (${nPostas}x1km) + ${nPostas} postas, en orden:\n${stations}\nRitmo sostenible, no al máximo — construir la sensación de la carrera real`;
       skillLine = "Calentamiento progresivo 10' + 2 aceleraciones de 20s";
