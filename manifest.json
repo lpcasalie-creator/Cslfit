@@ -1,7 +1,7 @@
 {
-  "name": "CSL Training",
+  "name": "CSL Training App",
   "short_name": "CSL Training",
-  "description": "App de entrenamiento CSL-Fit — Coach Luis Casali",
+  "description": "App de entrenamiento CSL-Fit — Coach Luis Casali. Distinta de CSL (gestión de box).",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
