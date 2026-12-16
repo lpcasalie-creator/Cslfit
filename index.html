@@ -1359,9 +1359,14 @@
     <div class="card">
       <h2>HYROX</h2>
       <p class="muted">Registra tus resultados de carrera — con los tiempos de cada posta, si los tienes, para ver exactamente dónde ganas o pierdes tiempo.</p>
+      <!-- Fix (pedido: "seguir mejorando la experiencia de uso" — tras
+           agregar postas sueltas y PFT, la vista pasó de ~4 a 10 cards
+           (~3400px) — mismo criterio que los accesos directos de
+           Movimientos: encontrar sin scrollear todo. -->
+      <p class="muted" style="margin-top:10px;">Saltar a: <a href="#hyroxRaceCard" onclick="document.getElementById('hyroxRaceCard').scrollIntoView({behavior:'smooth'}); return false;">Carrera completa</a> · <a href="#hyroxStationCard" onclick="document.getElementById('hyroxStationCard').scrollIntoView({behavior:'smooth'}); return false;">Posta suelta</a> · <a href="#hyroxPftCard" onclick="document.getElementById('hyroxPftCard').scrollIntoView({behavior:'smooth'}); return false;">PFT</a> · <a href="#hyroxStandardsCard" onclick="document.getElementById('hyroxStandardsCard').scrollIntoView({behavior:'smooth'}); return false;">Postas oficiales</a></p>
     </div>
 
-    <div class="card">
+    <div class="card" id="hyroxRaceCard">
       <h3>Nueva carrera</h3>
       <div><label>Fecha</label><input type="date" id="hyroxDate"></div>
       <!-- Fix (auditoría visual): "Open Hombres" se cortaba ("Open Homb") dentro
@@ -1393,7 +1398,7 @@
       <button class="btn" style="margin-top:14px;" onclick="saveHyroxResult(this)">Guardar carrera</button>
     </div>
 
-    <div class="card">
+    <div class="card" id="hyroxStationCard">
       <h3>Entrenar una posta</h3>
       <p class="muted">Anota el tiempo de una posta suelta, sin que sea parte de una carrera completa.</p>
       <label>Posta</label>
@@ -1426,7 +1431,7 @@
       <button class="btn" style="margin-top:14px;" onclick="saveHyroxStationLog(this)">Guardar posta</button>
     </div>
 
-    <div class="card">
+    <div class="card" id="hyroxPftCard">
       <h3>Nuevo PFT</h3>
       <p class="muted">El Physical Fitness Test oficial de HYROX — un circuito de 6 ejercicios, distinto de la carrera completa.</p>
       <label>Fecha</label>
@@ -1485,7 +1490,7 @@
       <div id="hyroxPftHistory" style="margin-top:10px;"></div>
     </div>
 
-    <div class="card">
+    <div class="card" id="hyroxStandardsCard">
       <h3>Postas oficiales — orden, distancia y peso</h3>
       <div id="hyroxStandardsTable"></div>
       <p class="muted" style="font-size:11px; margin-top:8px;">Estándar temporada 2025/26 — puede cambiar por temporada, confirma siempre en hyrox.com antes de competir.</p>

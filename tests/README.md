@@ -18,6 +18,7 @@ node tests/athletes-list-xss.js
 node tests/hyrox-generator.js
 node tests/hyrox-station-log.js
 node tests/hyrox-pft.js
+node tests/hyrox-jump-links.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -39,6 +40,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **hyrox-generator.js** — el generador automático de HYROX (pedido: "generador de HYROX de cero"). Cubre que genera sin errores para 3/4/5 días/semana, que la semana de test pone la simulación completa de carrera en el ÚLTIMO día (no repite la carrera entera varias veces en la misma semana — los días anteriores son de llegada fresca) y que menciona anotar el tiempo en la pestaña HYROX, y que hay variedad real de postas entre semanas.
 - **hyrox-station-log.js** — postas sueltas de HYROX (pedido: "¿solo la carrera? O movimientos por separado también?"). Cubre que guardar una posta suelta escribe bien en `hyrox_station_logs`, que el gráfico de progreso por posta combina esos registros sueltos CON los splits que ya trae una carrera completa (`hyrox_results.splits`) para la misma posta, en orden cronológico, y que borrar funciona.
 - **hyrox-pft.js** — el PFT de HYROX (pedido: "también al PFT, que es como la prueba oficial de Hyrox"). Se guarda en la misma tabla que la carrera completa (`hyrox_results`, `result_type='pft'`) — el riesgo real era que se mezclara con el historial/gráfico de carreras o viceversa. Cubre que un PFT guardado no aparece en el historial de carreras, que una carrera real no aparece en el historial de PFT, y que borrar un PFT funciona sin tocar las carreras.
+- **hyrox-jump-links.js** — los accesos directos ("Saltar a: Carrera completa · Posta suelta · PFT · Postas oficiales") en HYROX — tras agregar postas sueltas y PFT la vista pasó de ~4 a 10 cards (~3400px), mismo pedido de encontrar sin scrollear que ya resolvimos en Movimientos. Cubre que cada link hace scroll hasta la tarjeta correcta.
 
 ## Por qué existe esta carpeta
 
