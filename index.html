@@ -1902,6 +1902,10 @@ function showView(id){
     renderHyroxSplitsGrid();
     renderHyroxStandardsTable();
     renderHyroxPftSplitsGrid();
+    // Fix (pulido visual): la línea de carga oficial quedaba en blanco hasta
+    // que el usuario tocaba alguno de los 2 selectores — se calcula también
+    // al entrar a la vista, con los valores que ya traen por defecto.
+    onHyroxStationPick();
     // El gráfico por posta mezcla carreras + postas sueltas — espera a que
     // ambos caches carguen antes de dibujar, si no se dibujaría vacío.
     Promise.all([renderHyroxHistory(), renderHyroxStationHistory()]).then(drawHyroxStationChart);
