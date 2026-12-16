@@ -1394,13 +1394,95 @@
     </div>
 
     <div class="card">
+      <h3>Entrenar una posta</h3>
+      <p class="muted">Anota el tiempo de una posta suelta, sin que sea parte de una carrera completa.</p>
+      <label>Posta</label>
+      <select id="hyroxStationPicker" onchange="onHyroxStationPick()">
+        <option value="ski">SkiErg (1000m)</option>
+        <option value="sled_push">Sled Push (50m)</option>
+        <option value="sled_pull">Sled Pull (50m)</option>
+        <option value="burpees">Burpee Broad Jump (80m)</option>
+        <option value="row">Rowing (1000m)</option>
+        <option value="carry">Farmers Carry (200m)</option>
+        <option value="lunges">Sandbag Lunges (100m)</option>
+        <option value="wallballs">Wall Balls (100/75 reps)</option>
+      </select>
+      <label>División</label>
+      <select id="hyroxStationDivision" onchange="onHyroxStationPick()">
+        <option value="open_m">Open Hombres</option>
+        <option value="open_w">Open Mujeres</option>
+        <option value="pro_m">Pro Hombres</option>
+        <option value="pro_w">Pro Mujeres</option>
+        <option value="doubles">Doubles</option>
+        <option value="relay">Relay</option>
+      </select>
+      <p class="muted" id="hyroxStationStandardInfo" style="font-size:11px; margin-top:4px;"></p>
+      <label>Fecha</label>
+      <input type="date" id="hyroxStationDate">
+      <label>Tiempo</label>
+      <input type="text" id="hyroxStationTime" placeholder="Ej: 0:45 (mm:ss)">
+      <label>Nota (opcional)</label>
+      <input type="text" id="hyroxStationNote" placeholder="Ej: con carga oficial, sensación...">
+      <button class="btn" style="margin-top:14px;" onclick="saveHyroxStationLog(this)">Guardar posta</button>
+    </div>
+
+    <div class="card">
+      <h3>Nuevo PFT</h3>
+      <p class="muted">El Physical Fitness Test oficial de HYROX — un circuito de 6 ejercicios, distinto de la carrera completa.</p>
+      <label>Fecha</label>
+      <input type="date" id="pftDate">
+      <label>Nombre (opcional)</label>
+      <input type="text" id="pftName" placeholder="Ej: PFT en el box">
+      <label>Tiempo total</label>
+      <input type="text" id="pftTotalTime" placeholder="Ej: 22:30 (mm:ss)">
+
+      <button type="button" class="link-inline" style="margin-top:10px;" onclick="togglePftSplits()" id="pftSplitsToggle">+ Agregar tiempos por ejercicio (opcional)</button>
+      <div id="pftSplitsWrap" style="display:none; margin-top:10px;">
+        <div id="pftSplitsGrid"></div>
+        <p class="muted" style="font-size:11px; margin-top:4px;">Si completas todos los ejercicios, el tiempo total se calcula solo.</p>
+      </div>
+
+      <button class="btn" style="margin-top:14px;" onclick="saveHyroxPftResult(this)">Guardar PFT</button>
+    </div>
+
+    <div class="card">
       <h3>Progreso</h3>
       <canvas id="hyroxChart" width="460" height="200" style="width:100%; margin-top:10px;"></canvas>
     </div>
 
     <div class="card">
+      <h3>Progreso por posta</h3>
+      <select id="hyroxStationChartPicker" onchange="drawHyroxStationChart()">
+        <option value="ski">SkiErg</option>
+        <option value="sled_push">Sled Push</option>
+        <option value="sled_pull">Sled Pull</option>
+        <option value="burpees">Burpee Broad Jump</option>
+        <option value="row">Rowing</option>
+        <option value="carry">Farmers Carry</option>
+        <option value="lunges">Sandbag Lunges</option>
+        <option value="wallballs">Wall Balls</option>
+      </select>
+      <canvas id="hyroxStationChart" width="460" height="200" style="width:100%; margin-top:10px;"></canvas>
+    </div>
+
+    <div class="card">
+      <h3>Progreso PFT</h3>
+      <canvas id="hyroxPftChart" width="460" height="200" style="width:100%; margin-top:10px;"></canvas>
+    </div>
+
+    <div class="card">
       <h3>Historial</h3>
       <div id="hyroxHistory" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card">
+      <h3>Historial de postas sueltas</h3>
+      <div id="hyroxStationHistory" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card">
+      <h3>Historial de PFT</h3>
+      <div id="hyroxPftHistory" style="margin-top:10px;"></div>
     </div>
 
     <div class="card">
@@ -1811,7 +1893,15 @@ function showView(id){
     activeBtn.scrollIntoView({behavior:'smooth', inline:'center', block:'nearest'});
   }
   if(id==='pct') Promise.all([refreshPctData(), refreshRmByMovement()]).then(renderPctTable);
-  if(id==='hyrox'){ renderHyroxSplitsGrid(); renderHyroxStandardsTable(); renderHyroxHistory(); }
+  if(id==='hyrox'){
+    renderHyroxSplitsGrid();
+    renderHyroxStandardsTable();
+    renderHyroxPftSplitsGrid();
+    // El gráfico por posta mezcla carreras + postas sueltas — espera a que
+    // ambos caches carguen antes de dibujar, si no se dibujaría vacío.
+    Promise.all([renderHyroxHistory(), renderHyroxStationHistory()]).then(drawHyroxStationChart);
+    renderHyroxPftHistory();
+  }
   if(id==='messages') openMessagesView();
   if(id==='wod'){ loadTodayReadiness(); renderActiveProgramCard(); loadWod(); renderCrossfitHistory(); }
   if(id==='prog'){
@@ -12020,14 +12110,30 @@ const HYROX_DIVISION_LABELS = {
 // lb si el atleta eligió esa unidad, mismo criterio que el resto de la app
 // (RM, % BS). Antes quedaban fijos en kg sin importar currentWeightUnit.
 const HYROX_STATIONS = [
-  { n:1, name:'SkiErg',             dist:'1000m',  weight:null },
-  { n:2, name:'Sled Push',          dist:'50m',    weight:{open_w:102, open_m:152, pro_w:152, pro_m:202} },
-  { n:3, name:'Sled Pull',          dist:'50m',    weight:{open_w:78,  open_m:103, pro_w:103, pro_m:153} },
-  { n:4, name:'Burpee Broad Jump',  dist:'80m',    weight:null },
-  { n:5, name:'Rowing',             dist:'1000m',  weight:null },
-  { n:6, name:'Farmers Carry',      dist:'200m',   weight:{open_w:16, open_m:24, pro_w:24, pro_m:32}, suffix:' c/mano' },
-  { n:7, name:'Sandbag Lunges',     dist:'100m',   weight:{open_w:10, open_m:20, pro_w:20, pro_m:30} },
-  { n:8, name:'Wall Balls',         dist:'100/75 reps', weight:{open_w:4, open_m:6, pro_w:6, pro_m:9}, reps:{open_w:75, open_m:100, pro_w:100, pro_m:100} },
+  { n:1, key:'ski',        name:'SkiErg',             dist:'1000m',  weight:null },
+  { n:2, key:'sled_push',  name:'Sled Push',          dist:'50m',    weight:{open_w:102, open_m:152, pro_w:152, pro_m:202} },
+  { n:3, key:'sled_pull',  name:'Sled Pull',          dist:'50m',    weight:{open_w:78,  open_m:103, pro_w:103, pro_m:153} },
+  { n:4, key:'burpees',    name:'Burpee Broad Jump',  dist:'80m',    weight:null },
+  { n:5, key:'row',        name:'Rowing',             dist:'1000m',  weight:null },
+  { n:6, key:'carry',      name:'Farmers Carry',      dist:'200m',   weight:{open_w:16, open_m:24, pro_w:24, pro_m:32}, suffix:' c/mano' },
+  { n:7, key:'lunges',     name:'Sandbag Lunges',     dist:'100m',   weight:{open_w:10, open_m:20, pro_w:20, pro_m:30} },
+  { n:8, key:'wallballs',  name:'Wall Balls',         dist:'100/75 reps', weight:{open_w:4, open_m:6, pro_w:6, pro_m:9}, reps:{open_w:75, open_m:100, pro_w:100, pro_m:100} },
+];
+// PFT (Physical Fitness Test) — test oficial corto de HYROX, DISTINTO de la
+// carrera completa: 6 ejercicios en un circuito continuo, sin carreras de 1km
+// intercaladas y sin las 8 postas de la carrera. Keys con prefijo pft_ para
+// que nunca choquen con las keys de HYROX_SPLITS dentro del mismo campo
+// `splits` (ambos tipos de resultado conviven en hyrox_results).
+// Fuentes (HYROX no tiene el reglamento público indexado — a confirmar con
+// Luis como coach si alguna vez cambia): warriorperformancelab.com/hyrox-pft,
+// wodball.com/en/hyrox/pft, repz.app/blog/hyrox-pft.
+const HYROX_PFT_SPLITS = [
+  { key:'pft_run',       label:'Carrera (1000m)' },
+  { key:'pft_burpees',   label:'Burpee Broad Jump (50 reps, 90cm)' },
+  { key:'pft_lunges',    label:'Lunges estacionarias (100 reps)' },
+  { key:'pft_row',       label:'Rowing (1000m)' },
+  { key:'pft_pushups',   label:'Hand-Release Push-up (30 reps)' },
+  { key:'pft_wallballs', label:'Wall Balls (100 reps, 6/4kg)' },
 ];
 function renderHyroxStandardsTable(){
   const fmtDiv = (s, key) => fmtWeight(s.weight[key]) + (s.suffix||'') + (s.reps ? ' · '+s.reps[key]+' reps' : '');
@@ -12109,9 +12215,14 @@ async function saveHyroxResult(btn){
 }
 let _hyroxHistCache = [];
 async function renderHyroxHistory(){
+  // Fix (agrega PFT a hyrox_results con result_type='pft'): se filtra en
+  // memoria, no con .eq('result_type','race') en la consulta — si Luis
+  // todavía no corrió la migración que agrega esa columna, filtrar en la
+  // query rompería esto para TODOS (PostgREST tira error por columna
+  // inexistente); filtrando acá, en el peor caso sólo falta el filtro.
   const { data } = await sb.from('hyrox_results').select('*')
     .eq('user_id', currentUser.id).order('race_date', {ascending:false}).limit(50);
-  _hyroxHistCache = data || [];
+  _hyroxHistCache = (data || []).filter(r=>(r.result_type||'race')==='race');
   document.getElementById('hyroxHistory').innerHTML = _hyroxHistCache.length
     ? _hyroxHistCache.map(r=>{
         const splitsLine = r.splits
@@ -12132,6 +12243,187 @@ async function delHyroxResult(id){
   const { error } = await sb.from('hyrox_results').delete().eq('id', id);
   if(error){ toast('Error al borrar: '+error.message, 'error'); return; }
   await renderHyroxHistory();
+}
+
+/* ---------------- HYROX: postas sueltas (pedido: "¿solo la carrera? O
+   movimientos por separado también?") — mismo patrón de CRUD + gráfico que
+   la carrera completa, pero sin estar atado a una carrera. El gráfico de
+   progreso combina estos registros con los splits que ya puede traer una
+   carrera completa (hyrox_results.splits), para la MISMA posta. ---------------- */
+function onHyroxStationPick(){
+  const key = document.getElementById('hyroxStationPicker').value;
+  const division = document.getElementById('hyroxStationDivision').value;
+  const st = HYROX_STATIONS.find(s=>s.key===key);
+  const el = document.getElementById('hyroxStationStandardInfo');
+  if(!st || !el) return;
+  if(!st.weight){ el.textContent = 'Peso corporal — mismo para todas las divisiones.'; return; }
+  const w = fmtWeight(st.weight[division]) + (st.suffix||'');
+  const repsLine = st.reps ? ` · ${st.reps[division]} reps` : '';
+  el.textContent = `Carga oficial ${HYROX_DIVISION_LABELS[division]}: ${w}${repsLine}.`;
+}
+async function saveHyroxStationLog(btn){
+  const station_key = document.getElementById('hyroxStationPicker').value;
+  const division = document.getElementById('hyroxStationDivision').value;
+  const log_date = document.getElementById('hyroxStationDate').value || _todayDateStr();
+  const timeRaw = document.getElementById('hyroxStationTime').value.trim();
+  const time_seconds = timeRaw ? timeToSeconds(timeRaw) : null;
+  const note = document.getElementById('hyroxStationNote').value.trim() || null;
+  if(time_seconds===null || isNaN(time_seconds) || time_seconds<=0){
+    toast('Ingresa el tiempo de la posta.', 'error');
+    return;
+  }
+  if(btn.disabled) return; // mismo criterio anti-doble-tap que saveHyroxResult
+  btn.disabled = true;
+  const textoOriginal = btn.textContent;
+  btn.textContent = 'Guardando...';
+  try{
+    const { error } = await sb.from('hyrox_station_logs').insert({
+      user_id: currentUser.id, station_key, division, time_seconds, log_date, note,
+    });
+    if(error){ toast('Error al guardar: '+error.message, 'error'); return; }
+    document.getElementById('hyroxStationTime').value = '';
+    document.getElementById('hyroxStationNote').value = '';
+    await renderHyroxStationHistory();
+    drawHyroxStationChart();
+    toast('✓ Posta guardada.', 'success');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = textoOriginal;
+  }
+}
+let _hyroxStationHistCache = [];
+async function renderHyroxStationHistory(){
+  const { data } = await sb.from('hyrox_station_logs').select('*')
+    .eq('user_id', currentUser.id).order('log_date', {ascending:false}).limit(50);
+  _hyroxStationHistCache = data || [];
+  document.getElementById('hyroxStationHistory').innerHTML = _hyroxStationHistCache.length
+    ? _hyroxStationHistCache.map(r=>{
+        const st = HYROX_STATIONS.find(s=>s.key===r.station_key);
+        const label = st ? st.name : r.station_key;
+        return `<div class="score-item"><span>${r.log_date} — <b>${escapeHtml(label)}</b> ${fmt(r.time_seconds)} <span class="muted">(${HYROX_DIVISION_LABELS[r.division]||r.division})</span>${r.note?'<br><span class="muted" style="font-size:11px;">'+escapeHtml(r.note)+'</span>':''}</span><button type="button" class="del" onclick="delHyroxStationLog('${r.id}')">Borrar</button></div>`;
+      }).join('')
+    : emptyStateHtml('Sin postas sueltas registradas todavía.');
+}
+async function delHyroxStationLog(id){
+  if(!confirmDelete('¿Borrar esta posta? No se puede deshacer.')) return;
+  const { error } = await sb.from('hyrox_station_logs').delete().eq('id', id);
+  if(error){ toast('Error al borrar: '+error.message, 'error'); return; }
+  await renderHyroxStationHistory();
+  drawHyroxStationChart();
+}
+function drawHyroxStationChart(){
+  const key = document.getElementById('hyroxStationChartPicker').value;
+  const fromLogs = _hyroxStationHistCache
+    .filter(r=>r.station_key===key)
+    .map(r=>({ date:r.log_date, value:r.time_seconds }));
+  const fromRaces = _hyroxHistCache
+    .filter(r=>r.splits && r.splits[key]!==undefined)
+    .map(r=>({ date:r.race_date, value:r.splits[key] }));
+  const points = fromLogs.concat(fromRaces)
+    .sort((a,b)=> new Date(a.date) - new Date(b.date))
+    .map(p=>({ label:p.date.slice(5), value:p.value }));
+  drawLineChart('hyroxStationChart', points, {isTime:true});
+}
+
+/* ---------------- HYROX: PFT (pedido: "también al PFT, que es como la
+   prueba oficial de Hyrox") — mismo patrón que la carrera completa, pero
+   guardado en la MISMA tabla (hyrox_results) con result_type='pft', porque
+   es "la misma clase de cosa" (intento cronometrado, nombre/fecha/tiempo
+   total/splits opcionales) con una lista de ejercicios distinta (6, no 8;
+   sin carreras de 1km intercaladas). Keys de HYROX_PFT_SPLITS llevan
+   prefijo pft_ para no chocar con las keys de HYROX_SPLITS dentro del mismo
+   campo splits. Sin división — el PFT no tiene una división competitiva
+   oficial registrada como la carrera. ---------------- */
+function renderHyroxPftSplitsGrid(){
+  const wrap = document.getElementById('pftSplitsGrid');
+  if(wrap.childElementCount) return; // ya armado, no reconstruir en cada visita (perdería lo tipeado)
+  let html = '';
+  for(let i=0; i<HYROX_PFT_SPLITS.length; i+=2){
+    html += `<div class="grid2">`;
+    for(let j=i; j<Math.min(i+2, HYROX_PFT_SPLITS.length); j++){
+      html += `<div><label>${HYROX_PFT_SPLITS[j].label}</label><input type="text" id="pft_${HYROX_PFT_SPLITS[j].key}" placeholder="mm:ss"></div>`;
+    }
+    html += `</div>`;
+  }
+  wrap.innerHTML = html;
+}
+function togglePftSplits(){
+  const wrap = document.getElementById('pftSplitsWrap');
+  const open = wrap.style.display !== 'none';
+  wrap.style.display = open ? 'none' : 'block';
+  document.getElementById('pftSplitsToggle').textContent = open
+    ? '+ Agregar tiempos por ejercicio (opcional)' : '− Ocultar tiempos por ejercicio';
+}
+function _hyroxPftReadSplits(){
+  const splits = {};
+  let sum = 0, any = false;
+  HYROX_PFT_SPLITS.forEach(s=>{
+    const el = document.getElementById(`pft_${s.key}`);
+    const v = el && el.value.trim() ? timeToSeconds(el.value.trim()) : null;
+    if(v!==null && !isNaN(v)){ splits[s.key] = v; sum += v; any = true; }
+  });
+  return { splits, sum, any, complete: any && Object.keys(splits).length===HYROX_PFT_SPLITS.length };
+}
+async function saveHyroxPftResult(btn){
+  const race_date = document.getElementById('pftDate').value || _todayDateStr();
+  const race_name = document.getElementById('pftName').value.trim() || null;
+  const { splits, sum, any, complete } = _hyroxPftReadSplits();
+  const totalRaw = document.getElementById('pftTotalTime').value.trim();
+  let total_seconds = totalRaw ? timeToSeconds(totalRaw) : null;
+  if((total_seconds===null || isNaN(total_seconds)) && complete) total_seconds = sum;
+  if(total_seconds===null || isNaN(total_seconds) || total_seconds<=0){
+    toast('Ingresa el tiempo total (o completa todos los ejercicios para calcularlo solo).', 'error');
+    return;
+  }
+  if(btn.disabled) return;
+  btn.disabled = true;
+  const textoOriginal = btn.textContent;
+  btn.textContent = 'Guardando...';
+  try{
+    const { error } = await sb.from('hyrox_results').insert({
+      user_id: currentUser.id, race_date, division: null, race_name,
+      total_seconds, splits: any ? splits : null, result_type: 'pft',
+    });
+    if(error){ toast('Error al guardar: '+error.message, 'error'); return; }
+    document.getElementById('pftName').value = '';
+    document.getElementById('pftTotalTime').value = '';
+    HYROX_PFT_SPLITS.forEach(s=>{ const el = document.getElementById(`pft_${s.key}`); if(el) el.value=''; });
+    await renderHyroxPftHistory();
+    toast('✓ PFT guardado.', 'success');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = textoOriginal;
+  }
+}
+let _hyroxPftHistCache = [];
+async function renderHyroxPftHistory(){
+  // Mismo criterio defensivo que renderHyroxHistory: filtra en memoria, no
+  // con .eq('result_type','pft') en la query, por si la migración de la
+  // columna todavía no corrió (acá el efecto es "no se ve nada" en vez de
+  // romper, que es el modo de falla seguro).
+  const { data } = await sb.from('hyrox_results').select('*')
+    .eq('user_id', currentUser.id).order('race_date', {ascending:false}).limit(50);
+  _hyroxPftHistCache = (data || []).filter(r=>r.result_type==='pft');
+  document.getElementById('hyroxPftHistory').innerHTML = _hyroxPftHistCache.length
+    ? _hyroxPftHistCache.map(r=>{
+        const splitsLine = r.splits
+          ? `<br><span class="muted" style="font-size:11px;">${HYROX_PFT_SPLITS.filter(s=>r.splits[s.key]!==undefined).map(s=>`${s.label.split(' (')[0]} ${fmt(r.splits[s.key])}`).join(' · ')}</span>`
+          : '';
+        return `<div class="score-item"><span>${r.race_date} — <b>${fmt(r.total_seconds)}</b>${r.race_name?' · '+escapeHtml(r.race_name):''}${splitsLine}</span><button type="button" class="del" onclick="delHyroxPftResult('${r.id}')">Borrar</button></div>`;
+      }).join('')
+    : emptyStateHtml('Sin PFT registrados todavía.');
+  drawHyroxPftChart();
+}
+function drawHyroxPftChart(){
+  const points = _hyroxPftHistCache.slice().reverse() // más antiguo -> más reciente
+    .map(r=>({ label:r.race_date.slice(5), value: Math.round(r.total_seconds/60*10)/10 }));
+  drawLineChart('hyroxPftChart', points, {unit:' min'});
+}
+async function delHyroxPftResult(id){
+  if(!confirmDelete('¿Borrar este PFT? No se puede deshacer.')) return;
+  const { error } = await sb.from('hyrox_results').delete().eq('id', id);
+  if(error){ toast('Error al borrar: '+error.message, 'error'); return; }
+  await renderHyroxPftHistory();
 }
 
 /* ---------------- MENSAJES (coach-alumno) ---------------- */
