@@ -19,6 +19,7 @@ node tests/hyrox-generator.js
 node tests/hyrox-station-log.js
 node tests/hyrox-pft.js
 node tests/hyrox-jump-links.js
+node tests/athlete-name-fallback.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -41,6 +42,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **hyrox-station-log.js** — postas sueltas de HYROX (pedido: "¿solo la carrera? O movimientos por separado también?"). Cubre que guardar una posta suelta escribe bien en `hyrox_station_logs`, que el gráfico de progreso por posta combina esos registros sueltos CON los splits que ya trae una carrera completa (`hyrox_results.splits`) para la misma posta, en orden cronológico, y que borrar funciona.
 - **hyrox-pft.js** — el PFT de HYROX (pedido: "también al PFT, que es como la prueba oficial de Hyrox"). Se guarda en la misma tabla que la carrera completa (`hyrox_results`, `result_type='pft'`) — el riesgo real era que se mezclara con el historial/gráfico de carreras o viceversa. Cubre que un PFT guardado no aparece en el historial de carreras, que una carrera real no aparece en el historial de PFT, y que borrar un PFT funciona sin tocar las carreras.
 - **hyrox-jump-links.js** — los accesos directos ("Saltar a: Carrera completa · Posta suelta · PFT · Postas oficiales") en HYROX — tras agregar postas sueltas y PFT la vista pasó de ~4 a 10 cards (~3400px), mismo pedido de encontrar sin scrollear que ya resolvimos en Movimientos. Cubre que cada link hace scroll hasta la tarjeta correcta.
+- **athlete-name-fallback.js** — reporte real con captura: "¿cómo sé de quién son los mensajes?" — alumnos que se registraron ANTES del fix de "el formulario no pedía el nombre" (ver signup-flow.js) quedaron con full_name null para siempre, ese fix solo corrige registros nuevos. Cubre que la lista de Alumnos, la lista de Mensajes y el título del hilo caen a mostrar el email (nunca "Alumno" genérico) cuando falta el nombre, y que el coach puede corregirlo directo desde Mis Alumnos con el mismo update seguro (.eq('id',...).eq('coach_id',...)) que el resto de las acciones sobre un alumno.
 
 ## Por qué existe esta carpeta
 

@@ -9930,6 +9930,42 @@ async function markPaidToday(athleteId){
   await renderAthletesList();
 }
 
+// Fix (reporte real: "¿cómo sé de quién son los mensajes?" — alumnos que se
+// registraron antes del fix de "el formulario no pedía el nombre" quedaron
+// con full_name null para siempre y se ven como "Alumno" genérico en TODA la
+// app, sin ninguna forma de corregirlo). El coach ya sabe quién es cada
+// alumno — darle una forma directa de poner el nombre es más rápido que
+// esperar a que cada alumno entre a arreglarlo él mismo (y hoy tampoco
+// existe esa opción del lado alumno).
+function toggleEditAthleteName(athleteId){
+  const wrap = document.getElementById(`athleteNameWrap_${athleteId}`);
+  const a = _coachAthletesCache.find(x=>x.id===athleteId);
+  if(!wrap || !a) return;
+  wrap.innerHTML = `
+    <input type="text" id="athleteNameInput_${athleteId}" value="${escapeHtml(a.full_name||'')}" placeholder="Nombre y apellido" style="display:inline-block; width:auto; max-width:180px; margin:0 4px 4px 0; padding:4px 6px; font-size:13px;">
+    <button type="button" class="btn small" style="padding:4px 8px; font-size:11px;" onclick="saveAthleteName('${athleteId}', this)">Guardar</button>
+    <button type="button" class="del" style="font-size:11px;" onclick="renderAthletesList()">Cancelar</button>`;
+  document.getElementById(`athleteNameInput_${athleteId}`).focus();
+}
+async function saveAthleteName(athleteId, btn){
+  const input = document.getElementById(`athleteNameInput_${athleteId}`);
+  const name = input.value.trim();
+  if(!name){ toast('Escribe un nombre.', 'error'); return; }
+  if(btn.disabled) return; // mismo criterio anti-doble-tap que el resto de la app
+  btn.disabled = true;
+  const textoOriginal = btn.textContent;
+  btn.textContent = 'Guardando...';
+  try{
+    const { error } = await sb.from('profiles').update({ full_name: name }).eq('id', athleteId).eq('coach_id', currentUser.id);
+    if(error){ toast('Error al guardar: '+error.message, 'error'); return; }
+    toast('✓ Nombre actualizado.', 'success');
+    await renderAthletesList();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = textoOriginal;
+  }
+}
+
 async function removeAthleteFromRoster(athleteId){
   // Fix (pedido: "ver cómo puedo borrar alumnos"). Decisión explícita de
   // Luis: "borrar" acá es sacarlo de Mis Alumnos, NO borrar su cuenta ni su
@@ -10238,7 +10274,13 @@ async function renderAthletesList(){
         <div style="display:flex; gap:8px; align-items:flex-start;">
           <input type="checkbox" class="athlete-select-check" data-id="${a.id}" ${_selectedAthleteIds.has(a.id)?'checked':''} onchange="toggleAthleteSelect('${a.id}', this.checked)" style="margin-top:3px; flex-shrink:0;" aria-label="Seleccionar a ${escapeHtml(a.full_name || a.email)}">
           <div>
-          <b>${escapeHtml(a.full_name || a.email)}</b>
+          <!-- Fix (reporte real: "¿cómo sé de quién son los mensajes?" —
+               alumnos que se registraron ANTES del fix de "el formulario no
+               pedía el nombre" quedaron con full_name null para siempre; ese
+               fix solo corrige registros nuevos, no los viejos. Sin forma de
+               arreglarlo desde la app, quedaban como "Alumno" genérico en
+               Mensajes sin que vos pudieras corregirlo. -->
+          <span id="athleteNameWrap_${a.id}"><b id="athleteNameDisplay_${a.id}">${escapeHtml(a.full_name || a.email)}</b> <button type="button" class="del" style="font-size:10px; padding:2px 4px;" onclick="toggleEditAthleteName('${a.id}')" aria-label="Editar nombre de ${escapeHtml(a.full_name || a.email)}">✎ editar</button></span>
           <br><span class="muted" style="font-size:12px;">Ingresó: ${joinedDate} · ${info}</span>
           <br><span style="font-size:12px; color:${paymentColor};">${paymentInfo}</span>
           <br><span style="font-size:12px; color:${activityColor};">${activityInfo}</span>
@@ -12465,7 +12507,7 @@ function openMessagesView(){
 async function renderMessagesConversations(){
   const el = document.getElementById('messagesConversationsList');
   el.innerHTML = '<p class="muted" style="text-align:center;"><span class="spinner-inline" aria-hidden="true"></span>Cargando conversaciones...</p>';
-  const { data: athletes } = await sb.from('profiles').select('id, full_name').eq('role','athlete').eq('coach_id', currentUser.id);
+  const { data: athletes } = await sb.from('profiles').select('id, full_name, email').eq('role','athlete').eq('coach_id', currentUser.id);
   if(!athletes || !athletes.length){ el.innerHTML = emptyStateHtml('Todavía no tienes alumnos.'); return; }
   const athleteIds = athletes.map(a=>a.id);
   const { data: msgs } = await sb.from('messages').select('*').in('athlete_id', athleteIds).order('created_at', {ascending:true});
@@ -12480,7 +12522,7 @@ async function renderMessagesConversations(){
   el.innerHTML = rows.map(r=>`
     <button type="button" class="conv-item" onclick="openMessageThread('${r.athlete.id}')">
       <span>
-        <span>${escapeHtml(r.athlete.full_name||'Alumno')}</span>
+        <span>${escapeHtml(r.athlete.full_name||r.athlete.email||'Alumno')}</span>
         <div class="conv-preview">${r.last ? escapeHtml(r.last.body) : 'Sin mensajes todavía'}</div>
       </span>
       ${r.unread ? `<span class="conv-unread-badge">${r.unread}</span>` : ''}
@@ -12520,9 +12562,9 @@ async function renderMessageThread(athleteId){
   const isCoach = currentProfile && currentProfile.role === 'coach';
   const titleEl = document.getElementById('messagesThreadTitle');
   if(isCoach){
-    const { data: a } = await sb.from('profiles').select('full_name').eq('id', athleteId).maybeSingle();
+    const { data: a } = await sb.from('profiles').select('full_name, email').eq('id', athleteId).maybeSingle();
     if(myReqId !== _msgThreadReqId) return;
-    titleEl.textContent = a ? a.full_name : 'Mensajes';
+    titleEl.textContent = a ? (a.full_name || a.email || 'Alumno') : 'Mensajes';
   } else {
     titleEl.textContent = (currentProfile && currentProfile.coach_id)
       ? (await sb.from('profiles').select('full_name').eq('id', currentProfile.coach_id).maybeSingle()).data?.full_name || 'Tu coach'
