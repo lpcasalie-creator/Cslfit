@@ -567,6 +567,19 @@
       <p id="homeTrialMsg" style="font-size:12px; margin-top:8px;"></p>
     </div>
 
+    <!-- Fix (pedido: "sistema de aviso... en 14 días vence tu plan, avisar
+         cuando se venció"). Mismo criterio "recordatorio, no bloqueo" que
+         homeTrialCard arriba: nada bloquea el acceso, solo avisa cuando
+         importa (ver onLoggedIn). Se basa en last_payment_date + 30 días —
+         mismo ciclo que ya usa la urgencia de pago de Mis Alumnos, una sola
+         fuente de verdad para ese número. -->
+    <div class="card" id="homePaymentCard" style="display:none; border-color:var(--lime);">
+      <h3 id="homePaymentTitle"></h3>
+      <p class="muted" id="homePaymentDesc"></p>
+      <button class="btn small" style="margin-top:10px;" onclick="requestPaymentFollowup(this)">Avisarle a mi coach</button>
+      <p id="homePaymentMsg" style="font-size:12px; margin-top:8px;"></p>
+    </div>
+
     <div class="card" id="homeOnboardCard" style="display:none;"></div>
 
     <div class="card" id="homeDashboardCard" style="display:none;">
@@ -640,7 +653,7 @@
          chat que ya existe — no hay cobro integrado, así que el cierre de la
          venta sigue siendo manual, esto solo abre la conversación. -->
     <div class="card" id="upgradeCoachingCard" style="display:none;">
-      <h3>¿Querés el siguiente nivel?</h3>
+      <h3>¿Quieres el siguiente nivel?</h3>
       <p class="muted">Con coaching completo, tu coach te arma el programa directamente, semana a semana, ajustado a cómo te fue.</p>
       <button class="btn" style="margin-top:10px;" onclick="requestFullCoaching(this)">Pedir coaching completo</button>
       <p id="upgradeCoachingMsg" style="font-size:12px; margin-top:8px;"></p>
@@ -5339,7 +5352,7 @@ function _hyroxDay(kind){
 
     let piece, skillLine;
     if(kind === 'intervalos'){
-      piece = `${v.intervalReps} x ${v.intervalDist}m @ ritmo objetivo de carrera — ${effort}\nDescanso 60-90s entre repeticiones\nObjetivo: mantener el mismo split en todas las repeticiones — es el ritmo que después tenés que sostener 8 veces en la carrera real`;
+      piece = `${v.intervalReps} x ${v.intervalDist}m @ ritmo objetivo de carrera — ${effort}\nDescanso 60-90s entre repeticiones\nObjetivo: mantener el mismo split en todas las repeticiones — es el ritmo que después tienes que sostener 8 veces en la carrera real`;
       skillLine = "Drills de técnica de carrera 3x20m (skipping, talón-glúteo, taloneo) + 3 aceleraciones de 20m";
     } else if(kind === 'postas'){
       const stations = _hyroxPickStations(wi, ti, v.stationCount, 11);
@@ -9613,6 +9626,16 @@ function _todayDateStr(){
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
+// Fix (pedido: "sistema de aviso... en 14 días vence tu plan, avisar cuando
+// se venció, etc."): el criterio de diffDays ya existía por separado para
+// trial_ends_at (acá y en onLoggedIn) y para la urgencia de pago de Mis
+// Alumnos — se centraliza acá para no triplicarlo con el caso nuevo (aviso
+// de pago en Home del alumno). Mismo criterio de siempre: comparar fechas a
+// medianoche local, nunca con la hora actual, para no desfasarse un día
+// según cuándo se mire.
+function daysUntil(dateStr){
+  return Math.round((new Date(dateStr+'T00:00:00') - new Date(_todayDateStr()+'T00:00:00')) / 86400000);
+}
 
 async function loadTodayReadiness(){
   const { data } = await sb.from('readiness_checkins').select('*')
@@ -9927,6 +9950,12 @@ async function markPaidToday(athleteId){
   const today = _todayDateStr();
   const { error } = await sb.from('profiles').update({ last_payment_date: today }).eq('id', athleteId).eq('coach_id', currentUser.id);
   if(error){ toast('Error al registrar pago: '+error.message, 'error'); return; }
+  // Fix (pedido: "ver cómo llevo el registro de sus pagos" — last_payment_date
+  // solo guardaba la ÚLTIMA fecha, sin historial). Este botón de un clic sigue
+  // igual de rápido: el detalle (monto/método/nota) es opcional, vía "+ con
+  // detalle" al lado — acá se guarda igual una fila mínima para que quede en
+  // el historial aunque el coach no abra el detalle.
+  await sb.from('payment_log').insert({ coach_id: currentUser.id, athlete_id: athleteId, paid_on: today });
   await renderAthletesList();
 }
 
@@ -10012,6 +10041,82 @@ async function clearAthleteTrial(athleteId){
   await renderAthletesList();
 }
 
+/* ---------------- Historial de pagos (pedido: "ver cómo llevo el registro
+   de sus pagos" — last_payment_date solo guarda la ÚLTIMA fecha). Tabla
+   nueva payment_log, coach_id + athlete_id, igual criterio RLS que el resto
+   (coach dueño de sus propias filas). "Marcar pagado hoy" sigue siendo de un
+   clic (ver markPaidToday/bulkMarkPaidToday) — este formulario es solo para
+   cuando el coach SÍ quiere dejar monto/método/nota. ---------------- */
+function togglePaymentDetailForm(athleteId){
+  const el = document.getElementById(`paymentDetailForm_${athleteId}`);
+  if(!el) return;
+  const abriendo = el.style.display === 'none';
+  el.style.display = abriendo ? 'block' : 'none';
+  if(abriendo){
+    const dateInput = document.getElementById(`paymentDate_${athleteId}`);
+    if(dateInput && !dateInput.value) dateInput.value = _todayDateStr();
+  }
+}
+async function savePaymentDetail(athleteId, btn){
+  const paid_on = document.getElementById(`paymentDate_${athleteId}`).value || _todayDateStr();
+  const amountRaw = document.getElementById(`paymentAmount_${athleteId}`).value.trim();
+  const amount = amountRaw ? parseFloat(amountRaw) : null;
+  const method = document.getElementById(`paymentMethod_${athleteId}`).value || null;
+  const note = document.getElementById(`paymentNote_${athleteId}`).value.trim() || null;
+  if(amountRaw && (isNaN(amount) || amount<0)){ toast('El monto no es válido.', 'error'); return; }
+  if(btn.disabled) return; // mismo criterio anti-doble-tap que el resto de la app
+  btn.disabled = true;
+  const textoOriginal = btn.textContent;
+  btn.textContent = 'Guardando...';
+  try{
+    const { error } = await sb.from('payment_log').insert({ coach_id: currentUser.id, athlete_id: athleteId, paid_on, amount, method, note });
+    if(error){ toast('Error al guardar: '+error.message, 'error'); return; }
+    // Un pago con detalle también cuenta como "el último pago" si su fecha
+    // es la más reciente — mismo dato que ya usa la urgencia de Mis Alumnos.
+    const a = _coachAthletesCache.find(x=>x.id===athleteId);
+    if(!a || !a.last_payment_date || paid_on >= a.last_payment_date){
+      await sb.from('profiles').update({ last_payment_date: paid_on }).eq('id', athleteId).eq('coach_id', currentUser.id);
+    }
+    toast('✓ Pago registrado.', 'success');
+    await renderAthletesList();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = textoOriginal;
+  }
+}
+let _athletePaymentHistCache = {};
+async function toggleAthletePaymentHistory(athleteId){
+  const el = document.getElementById(`paymentHistory_${athleteId}`);
+  if(!el) return;
+  if(el.style.display !== 'none'){ el.style.display = 'none'; return; }
+  el.innerHTML = '<p class="muted" style="text-align:center;"><span class="spinner-inline" aria-hidden="true"></span>Cargando historial...</p>';
+  el.style.display = 'block';
+  await renderAthletePaymentHistory(athleteId);
+}
+async function renderAthletePaymentHistory(athleteId){
+  const el = document.getElementById(`paymentHistory_${athleteId}`);
+  if(!el) return;
+  const { data } = await sb.from('payment_log').select('*')
+    .eq('athlete_id', athleteId).eq('coach_id', currentUser.id).order('paid_on', {ascending:false}).limit(50);
+  _athletePaymentHistCache[athleteId] = data || [];
+  el.innerHTML = _athletePaymentHistCache[athleteId].length
+    ? _athletePaymentHistCache[athleteId].map(p=>{
+        const parts = [];
+        if(p.amount!=null) parts.push(`$${Number(p.amount).toLocaleString('es-CL')}`);
+        if(p.method) parts.push(escapeHtml(PAYMENT_METHOD_LABELS[p.method]||p.method));
+        const detail = parts.length ? ' — '+parts.join(' · ') : '';
+        return `<div class="score-item"><span>${p.paid_on}${detail}${p.note?'<br><span class="muted" style="font-size:11px;">'+escapeHtml(p.note)+'</span>':''}</span><button type="button" class="del" onclick="delAthletePayment('${p.id}', '${athleteId}')">Borrar</button></div>`;
+      }).join('')
+    : emptyStateHtml('Sin pagos registrados todavía.');
+}
+async function delAthletePayment(id, athleteId){
+  if(!confirmDelete('¿Borrar este pago del historial? No se puede deshacer.')) return;
+  const { error } = await sb.from('payment_log').delete().eq('id', id).eq('coach_id', currentUser.id);
+  if(error){ toast('Error al borrar: '+error.message, 'error'); return; }
+  await renderAthletePaymentHistory(athleteId);
+}
+const PAYMENT_METHOD_LABELS = { efectivo:'Efectivo', transferencia:'Transferencia', webpay:'Webpay', mercadopago:'Mercado Pago', otro:'Otro' };
+
 /* ---------------- ALUMNOS: acciones en lote ---------------- */
 // Fix (pedido: marcar pagados y reasignar programa a varios alumnos de una).
 // toggleAthleteSelect/toggleSelectAllAthletes solo tocan el DOM de la barra
@@ -10053,6 +10158,9 @@ async function bulkMarkPaidToday(){
   const today = _todayDateStr();
   const { error } = await sb.from('profiles').update({ last_payment_date: today }).in('id', ids).eq('coach_id', currentUser.id);
   if(error){ toast('Error al registrar pagos: '+error.message, 'error'); return; }
+  // Mismo criterio que markPaidToday: cada pago en lote también queda en el
+  // historial (payment_log), no solo en last_payment_date.
+  await sb.from('payment_log').insert(ids.map(athleteId=>({ coach_id: currentUser.id, athlete_id: athleteId, paid_on: today })));
   toast(`${ids.length} alumno${ids.length>1?'s':''} marcado${ids.length>1?'s':''} como pagado hoy.`, 'success');
   _selectedAthleteIds.clear();
   await renderAthletesList();
@@ -10061,7 +10169,7 @@ async function bulkAssignProgram(){
   const ids = Array.from(_selectedAthleteIds);
   if(!ids.length) return;
   const programId = document.getElementById('bulkAssignProg').value;
-  if(!programId){ toast('Elegí un programa primero.', 'error'); return; }
+  if(!programId){ toast('Elige un programa primero.', 'error'); return; }
   if(!confirm(`¿Asignar este programa a ${ids.length} alumno${ids.length>1?'s':''}, empezando hoy?`)) return;
   const startDate = _todayDateStr();
   // Mismo criterio select-luego-branch que confirmAssignAthlete (no hay un
@@ -10263,7 +10371,7 @@ async function renderAthletesList(){
     // en que el coach mire la lista.
     let trialInfo = null, trialColor = null;
     if(a.trial_ends_at){
-      const diffDays = Math.round((new Date(a.trial_ends_at+'T00:00:00') - new Date(_todayDateStr()+'T00:00:00')) / 86400000);
+      const diffDays = daysUntil(a.trial_ends_at);
       if(diffDays > 0){ trialInfo = `Prueba: termina en ${diffDays}d`; trialColor = diffDays<=2 ? '#e8d16a' : '#8fd694'; }
       else if(diffDays === 0){ trialInfo = 'Prueba: termina hoy'; trialColor = '#e8d16a'; }
       else { trialInfo = `Prueba vencida hace ${Math.abs(diffDays)}d`; trialColor = '#ff8c8c'; }
@@ -10307,6 +10415,8 @@ async function renderAthletesList(){
           <option value="coached" ${a.plan==='coached'?'selected':''}>Con programación</option>
         </select>
         <button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="markPaidToday('${a.id}')">Marcar pagado hoy</button>
+        <button type="button" class="del" style="font-size:11px;" onclick="togglePaymentDetailForm('${a.id}')">+ con detalle</button>
+        <button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="toggleAthletePaymentHistory('${a.id}')">Historial de pagos</button>
         ${a.trial_ends_at
           ? `<button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="clearAthleteTrial('${a.id}')">Terminar prueba</button>`
           : `<button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="startAthleteTrial('${a.id}')">Iniciar prueba (7 días)</button>`}
@@ -10326,6 +10436,25 @@ async function renderAthletesList(){
         <input type="date" id="assignDate_${a.id}" value="${asg?asg.start_date:_todayDateStr()}">
         <button class="btn small" style="margin-top:8px;" onclick="confirmAssignAthlete('${a.id}')">Confirmar</button>
       </div>
+      <div id="paymentDetailForm_${a.id}" style="display:none; margin-top:10px;">
+        <label>Fecha</label>
+        <input type="date" id="paymentDate_${a.id}" value="${_todayDateStr()}">
+        <label>Monto (opcional)</label>
+        <input type="number" id="paymentAmount_${a.id}" placeholder="Ej: 30000" min="0" step="1">
+        <label>Método</label>
+        <select id="paymentMethod_${a.id}">
+          <option value="">Sin especificar</option>
+          <option value="efectivo">Efectivo</option>
+          <option value="transferencia">Transferencia</option>
+          <option value="webpay">Webpay</option>
+          <option value="mercadopago">Mercado Pago</option>
+          <option value="otro">Otro</option>
+        </select>
+        <label>Nota (opcional)</label>
+        <input type="text" id="paymentNote_${a.id}" placeholder="Ej: mes de diciembre">
+        <button class="btn small" style="margin-top:8px;" onclick="savePaymentDetail('${a.id}', this)">Guardar pago</button>
+      </div>
+      <div id="paymentHistory_${a.id}" style="display:none; margin-top:10px;"></div>
       <!-- Fix (rescate de la auditoría competitiva: "CoachPilot ofrece
            nutrición y nosotros no tenemos nada") — meta de macros que el
            coach le define al alumno. Nada de IA ni base de datos de
@@ -10591,7 +10720,7 @@ async function loadMacroTarget(athleteId){
       .eq('user_id', athleteId).order('entry_date', {ascending:false}).limit(1).maybeSingle();
     bodyEl.textContent = (body && body.weight && body.pgc)
       ? `Última medición: ${body.weight}kg, ${body.pgc}% grasa (${body.entry_date}).`
-      : 'Sin medición de peso + % grasa todavía — no se puede calcular automático (podés cargar las calorías a mano).';
+      : 'Sin medición de peso + % grasa todavía — no se puede calcular automático (puedes cargar las calorías a mano).';
   }
 }
 // Fix (pedido: "en base al peso y % grasa, la app podría dar los macros
@@ -10637,7 +10766,7 @@ async function calcularMacrosAuto(athleteId){
   document.getElementById(`macroProt_${athleteId}`).value = protein;
   document.getElementById(`macroCarb_${athleteId}`).value = carbs;
   document.getElementById(`macroFat_${athleteId}`).value = fat;
-  if(msgEl) msgEl.textContent = `Calculado con ${data.weight}kg y ${data.pgc}% grasa (medición del ${data.entry_date}). Ajustalo si querés antes de guardar.`;
+  if(msgEl) msgEl.textContent = `Calculado con ${data.weight}kg y ${data.pgc}% grasa (medición del ${data.entry_date}). Ajústalo si quieres antes de guardar.`;
 }
 async function saveMacroTarget(athleteId, btn){
   const calories = parseInt(document.getElementById(`macroCals_${athleteId}`).value) || null;
@@ -12660,6 +12789,25 @@ async function requestContinueTrial(btn){
     btn.textContent = textoOriginal;
   }
 }
+// Mismo patrón que requestContinueTrial — manda un mensaje por el chat que
+// ya existe, nada de cobro integrado (ver homePaymentCard más arriba).
+async function requestPaymentFollowup(btn){
+  if(btn.disabled) return;
+  btn.disabled = true;
+  const textoOriginal = btn.textContent;
+  btn.textContent = 'Enviando...';
+  const msgEl = document.getElementById('homePaymentMsg');
+  try{
+    const body = 'Hola! Veo que mi plan está por vencer (o ya venció) — ¿cómo coordinamos el próximo pago?';
+    const { error } = await sb.from('messages').insert({ athlete_id: currentUser.id, sender_id: currentUser.id, body });
+    if(error){ toast('Error al enviar: '+error.message, 'error'); return; }
+    if(msgEl) msgEl.textContent = '✓ Mensaje enviado — tu coach te responde por el chat.';
+    toast('Mensaje enviado a tu coach', 'success');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = textoOriginal;
+  }
+}
 async function refreshUnreadMessagesBadge(){
   const dot = document.getElementById('messagesUnreadDot');
   if(!dot || !currentUser) return;
@@ -12981,17 +13129,40 @@ async function onLoggedIn(user){
   // venció — el resto del tiempo no compite por atención con nada más de Home.
   const trialCard = document.getElementById('homeTrialCard');
   if(trialCard){
-    const diffDays = (profile && profile.trial_ends_at)
-      ? Math.round((new Date(profile.trial_ends_at+'T00:00:00') - new Date(_todayDateStr()+'T00:00:00')) / 86400000)
-      : null;
+    const diffDays = (profile && profile.trial_ends_at) ? daysUntil(profile.trial_ends_at) : null;
     if(diffDays !== null && diffDays <= 2){
       trialCard.style.display = 'block';
       document.getElementById('homeTrialTitle').textContent = diffDays >= 0
         ? (diffDays===0 ? 'Tu prueba termina hoy' : `Tu prueba termina en ${diffDays} día${diffDays>1?'s':''}`)
         : `Tu prueba terminó hace ${Math.abs(diffDays)} día${Math.abs(diffDays)>1?'s':''}`;
-      document.getElementById('homeTrialDesc').textContent = '¿Seguimos? Avisale a tu coach para no perder tu seguimiento.';
+      document.getElementById('homeTrialDesc').textContent = '¿Seguimos? Avísale a tu coach para no perder tu seguimiento.';
     } else {
       trialCard.style.display = 'none';
+    }
+  }
+  // Fix (pedido: "sistema de aviso... en 14 días vence tu plan, avisar
+  // cuando se venció") — mismo criterio "recordatorio, no bloqueo" que
+  // trialCard arriba. Se basa en last_payment_date + 30 días (mismo ciclo
+  // que ya usa la urgencia de pago de Mis Alumnos). Si nunca pagó, no se
+  // muestra acá — eso ya es muy visible para el COACH en Mis Alumnos como
+  // "Sin pago registrado"; mostrárselo al alumno recién llegado el día 1
+  // sería una alarma falsa.
+  const paymentCard = document.getElementById('homePaymentCard');
+  if(paymentCard){
+    let diffDays = null;
+    if(profile && profile.role === 'athlete' && profile.coach_id && profile.last_payment_date){
+      const due = new Date(profile.last_payment_date+'T00:00:00');
+      due.setDate(due.getDate() + 30);
+      diffDays = daysUntil(localDateStr(due));
+    }
+    if(diffDays !== null && diffDays <= 14){
+      paymentCard.style.display = 'block';
+      document.getElementById('homePaymentTitle').textContent = diffDays >= 0
+        ? (diffDays===0 ? 'Tu plan vence hoy' : `Tu plan vence en ${diffDays} día${diffDays>1?'s':''}`)
+        : `Tu plan venció hace ${Math.abs(diffDays)} día${Math.abs(diffDays)>1?'s':''}`;
+      document.getElementById('homePaymentDesc').textContent = '¿Seguimos? Avísale a tu coach para coordinar tu próximo pago.';
+    } else {
+      paymentCard.style.display = 'none';
     }
   }
   document.getElementById('homeUserEmail').textContent = user.email;

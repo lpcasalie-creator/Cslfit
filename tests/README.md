@@ -20,6 +20,8 @@ node tests/hyrox-station-log.js
 node tests/hyrox-pft.js
 node tests/hyrox-jump-links.js
 node tests/athlete-name-fallback.js
+node tests/payment-log.js
+node tests/payment-due-banner.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -43,6 +45,8 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **hyrox-pft.js** — el PFT de HYROX (pedido: "también al PFT, que es como la prueba oficial de Hyrox"). Se guarda en la misma tabla que la carrera completa (`hyrox_results`, `result_type='pft'`) — el riesgo real era que se mezclara con el historial/gráfico de carreras o viceversa. Cubre que un PFT guardado no aparece en el historial de carreras, que una carrera real no aparece en el historial de PFT, y que borrar un PFT funciona sin tocar las carreras.
 - **hyrox-jump-links.js** — los accesos directos ("Saltar a: Carrera completa · Posta suelta · PFT · Postas oficiales") en HYROX — tras agregar postas sueltas y PFT la vista pasó de ~4 a 10 cards (~3400px), mismo pedido de encontrar sin scrollear que ya resolvimos en Movimientos. Cubre que cada link hace scroll hasta la tarjeta correcta.
 - **athlete-name-fallback.js** — reporte real con captura: "¿cómo sé de quién son los mensajes?" — alumnos que se registraron ANTES del fix de "el formulario no pedía el nombre" (ver signup-flow.js) quedaron con full_name null para siempre, ese fix solo corrige registros nuevos. Cubre que la lista de Alumnos, la lista de Mensajes y el título del hilo caen a mostrar el email (nunca "Alumno" genérico) cuando falta el nombre, y que el coach puede corregirlo directo desde Mis Alumnos con el mismo update seguro (.eq('id',...).eq('coach_id',...)) que el resto de las acciones sobre un alumno.
+- **payment-log.js** — historial de pagos alumno↔coach (pedido: "ver cómo llevo el registro de sus pagos" — antes `last_payment_date` solo guardaba la ÚLTIMA fecha, sin historial). Cubre que "Marcar pagado hoy" también deja una fila mínima en `payment_log`, que "+ con detalle" guarda monto/método/nota y actualiza `last_payment_date` SOLO si la fecha es la más reciente (no pisa un pago más nuevo con uno cargado después con fecha vieja), que el historial se lista bien (monto formateado, método, nota), y que borrar un pago usa el mismo patrón seguro `.eq('id',...).eq('coach_id',...)`.
+- **payment-due-banner.js** — aviso de vencimiento de pago en Home del alumno (pedido: "sistema de aviso... en 14 días vence tu plan, avisar cuando se venció"), mismo criterio "recordatorio, no bloqueo" que trial-feature.js. Cubre los umbrales (oculto con 16+ días de sobra, visible a 14 días/el día que vence/ya vencido), que NO se muestra si el alumno nunca pagó (evita una alarma falsa el día 1 — eso ya lo ve el coach en Mis Alumnos) ni si no tiene coach vinculado (nadie a quién avisarle), y que "Avisarle a mi coach" manda el mensaje por el chat existente.
 
 ## Por qué existe esta carpeta
 
