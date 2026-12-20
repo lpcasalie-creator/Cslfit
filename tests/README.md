@@ -22,6 +22,7 @@ node tests/hyrox-jump-links.js
 node tests/athlete-name-fallback.js
 node tests/payment-log.js
 node tests/payment-due-banner.js
+node tests/community-feed.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -47,6 +48,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **athlete-name-fallback.js** — reporte real con captura: "¿cómo sé de quién son los mensajes?" — alumnos que se registraron ANTES del fix de "el formulario no pedía el nombre" (ver signup-flow.js) quedaron con full_name null para siempre, ese fix solo corrige registros nuevos. Cubre que la lista de Alumnos, la lista de Mensajes y el título del hilo caen a mostrar el email (nunca "Alumno" genérico) cuando falta el nombre, y que el coach puede corregirlo directo desde Mis Alumnos con el mismo update seguro (.eq('id',...).eq('coach_id',...)) que el resto de las acciones sobre un alumno.
 - **payment-log.js** — historial de pagos alumno↔coach (pedido: "ver cómo llevo el registro de sus pagos" — antes `last_payment_date` solo guardaba la ÚLTIMA fecha, sin historial). Cubre que "Marcar pagado hoy" también deja una fila mínima en `payment_log`, que "+ con detalle" guarda monto/método/nota y actualiza `last_payment_date` SOLO si la fecha es la más reciente (no pisa un pago más nuevo con uno cargado después con fecha vieja), que el historial se lista bien (monto formateado, método, nota), y que borrar un pago usa el mismo patrón seguro `.eq('id',...).eq('coach_id',...)`.
 - **payment-due-banner.js** — aviso de vencimiento de pago en Home del alumno (pedido: "sistema de aviso... en 14 días vence tu plan, avisar cuando se venció"), mismo criterio "recordatorio, no bloqueo" que trial-feature.js. Cubre los umbrales (oculto con 16+ días de sobra, visible a 14 días/el día que vence/ya vencido), que NO se muestra si el alumno nunca pagó (evita una alarma falsa el día 1 — eso ya lo ve el coach en Mis Alumnos) ni si no tiene coach vinculado (nadie a quién avisarle), y que "Avisarle a mi coach" manda el mensaje por el chat existente.
+- **community-feed.js** — feed social entre alumnos de un mismo coach (análisis comparativo: "sin comunidad/feed social" frente a SugarWOD/HYROX AI). Diseño deliberado: una tabla chica aparte (`activity_feed`), nunca abrir `scores`/`hyrox_results` a los compañeros — solo se publican "momentos que ya cuentan como logro". Cubre que un nuevo PR de RM o de score publica en el feed y uno que NO es récord no publica nada, que guardar una carrera de HYROX siempre publica (no hace falta ser PR), que un alumno sin coach vinculado nunca publica nada (no hay "equipo"), y que la card de Home se oculta sin registros y se muestra con el formato correcto (nombre + logro) cuando sí hay.
 
 ## Por qué existe esta carpeta
 

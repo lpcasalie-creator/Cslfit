@@ -602,6 +602,17 @@
       <div id="homeMonthlyRecapBody"></div>
     </div>
 
+    <!-- Fix (análisis comparativo: "sin comunidad/feed social" frente a
+         SugarWOD/HYROX AI). Mismo criterio que homeMonthlyRecapCard/homeTrialCard:
+         se oculta del todo sin datos (acá no hay "oportunidad de venta" en
+         mostrar una card vacía de compañeros, a diferencia del resumen
+         mensual). Solo logros reales (nuevo PR o carrera de HYROX), nunca el
+         historial completo de nadie — ver activity_feed. -->
+    <div class="card" id="homeCommunityCard" style="display:none;">
+      <h3>Tu equipo</h3>
+      <div id="homeCommunityFeed"></div>
+    </div>
+
     <div class="card" id="homeSessionCard" style="display:none;">
       <h3>Sesión de hoy</h3>
       <div id="homeSessionCompact"></div>
@@ -2284,6 +2295,36 @@ async function renderHomeDashboard(){
   _renderMonthlyRecap(bodyData || [], achievements, checkinDates);
 }
 
+// Fix (análisis comparativo: "sin comunidad/feed social"). Un solo punto de
+// inserción para los 3 llamadores (saveRM/saveScore/saveHyroxResult) — nunca
+// bloquea el flujo de guardado si falla (ej. coach_id null, o la tabla
+// todavía no existe porque Luis no corrió el SQL): el guardado real ya pasó,
+// esto es solo el "aviso al equipo" encima.
+async function _postToCommunityFeed(kind, summary){
+  if(!currentProfile || !currentProfile.coach_id) return;
+  const athlete_name = currentProfile.full_name || currentUser.email;
+  await sb.from('activity_feed').insert({ coach_id: currentProfile.coach_id, athlete_id: currentUser.id, athlete_name, kind, summary });
+}
+// Fix (análisis comparativo: "sin comunidad/feed social"). activity_feed es
+// una tabla chica aparte (no scores/hyrox_results con RLS más abierta) —
+// solo guarda "momentos que ya cuentan como logro" (ver saveRM/saveScore/
+// saveHyroxResult), nunca el historial completo de nadie. Sin coach_id
+// (standalone) no hay "equipo" al que mostrarle nada — la card se oculta.
+async function renderCommunityFeed(){
+  const card = document.getElementById('homeCommunityCard');
+  if(!card) return;
+  if(!currentProfile || !currentProfile.coach_id){ card.style.display = 'none'; return; }
+  const { data, error } = await sb.from('activity_feed').select('*')
+    .eq('coach_id', currentProfile.coach_id).order('created_at', {ascending:false}).limit(15);
+  if(error || !data || !data.length){ card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  document.getElementById('homeCommunityFeed').innerHTML = data.map(r=>{
+    const days = Math.floor((new Date() - new Date(r.created_at)) / 86400000);
+    const when = days<=0 ? 'hoy' : `hace ${days}d`;
+    return `<div class="score-item"><span><b>${escapeHtml(r.athlete_name)}</b> — ${escapeHtml(r.summary)} <span class="muted">(${when})</span></span></div>`;
+  }).join('');
+}
+
 // Fix (pedido: "cómo vendérsela a alumnos para que lleven sus registros
 // mensuales"). La "PRs / mes" de arriba ya existía pero es rolling 30 días,
 // pensado para el stat-tile chico — este resumen usa MES CALENDARIO a
@@ -3308,7 +3349,10 @@ async function saveRM(btn){
       user_id: currentUser.id, name: movement, result: String(lastRM), category:'custom', score_type:'load'
     });
     if(error){ toast('Error al guardar: '+error.message, 'error'); return; }
-    if(prevRMs.length && lastRM > Math.max(...prevRMs)) toast(`🎉 ¡Nuevo récord personal en ${movement}!`, 'success');
+    if(prevRMs.length && lastRM > Math.max(...prevRMs)){
+      toast(`🎉 ¡Nuevo récord personal en ${movement}!`, 'success');
+      _postToCommunityFeed('rm', `${movement} 1RM — ${Number(lastRM).toFixed(1)} kg`);
+    }
     await renderRMHistory();
     await populateRMChartMovements();
     await renderScores(); // el mismo registro también vive en la lista de Scores
@@ -12186,7 +12230,10 @@ async function saveScore(btn){
     if(error){ toast('Error al guardar: '+error.message, 'error'); return; }
     document.getElementById('scoreName').value='';
     document.getElementById('scoreResult').value='';
-    if(_esNuevoPR(prevEntries, scoreType, result)) toast(`🎉 ¡Nuevo récord personal en ${name}!`, 'success');
+    if(_esNuevoPR(prevEntries, scoreType, result)){
+      toast(`🎉 ¡Nuevo récord personal en ${name}!`, 'success');
+      _postToCommunityFeed('score', `${name} — ${result}`);
+    }
     await renderScores();
     await populateScoreChartMovements();
   } finally {
@@ -12388,6 +12435,7 @@ async function saveHyroxResult(btn){
     HYROX_SPLITS.forEach(s=>{ const el = document.getElementById(`hx_${s.key}`); if(el) el.value=''; });
     await renderHyroxHistory();
     toast('✓ Carrera guardada.', 'success');
+    _postToCommunityFeed('hyrox', `Carrera HYROX ${HYROX_DIVISION_LABELS[division]||division} — ${fmt(total_seconds)}`);
   } finally {
     btn.disabled = false;
     btn.textContent = textoOriginal;
@@ -13206,6 +13254,7 @@ async function onLoggedIn(user){
   await refreshAssignment();
   renderHomeSessionCompact();
   renderHomeDashboard();
+  renderCommunityFeed();
   await loadWod();
   await Promise.all([refreshPctData(), refreshRmByMovement()]);
   renderPctTable();
