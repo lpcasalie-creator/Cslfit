@@ -15,7 +15,17 @@
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<!-- Fix (chequeo de rendimiento): este script no tenía `defer` — bloqueaba el
+     parseo de TODO el resto del documento (la hoja de estilos de la
+     tipografía, el <body> entero) hasta terminar de descargar, aunque viene
+     de un CDN externo que puede estar lento o bloqueado (wifi del box,
+     firewall, caída puntual — justo lo que le pasó a este mismo chequeo). Con
+     `defer`, el navegador puede pintar la pantalla de login mientras este
+     script todavía se está bajando. Ver más abajo, el listener de
+     DOMContentLoaded junto a "let sb = null", por qué el arranque de la app
+     ahora espera a ese evento en vez de asumir que window.supabase ya
+     existe en el momento en que se lee. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13218,19 +13228,30 @@ const SUPABASE_KEY = 'sb_publishable_gQ4HJ7s4G-NkLRROIL6qiQ_ef8Lc4LR';
 // llamada a initAuth(), se reemplaza esa pantalla por un error claro con
 // botón de reintentar cuando `sb` no se pudo crear.
 let sb = null;
-try{
-  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
-      storage: window.localStorage
-    }
-  });
-}catch(e){ /* sb queda null — manejado junto a initAuth() */ }
-
 let currentUser = null;
 let currentProfile = null;
+
+// Fix (chequeo de rendimiento): el script de supabase-js ahora carga con
+// `defer` (ver el <script> en <head>) para no bloquear el primer pintado de
+// la pantalla. Un script `defer` SIEMPRE termina de ejecutarse antes de que
+// DOMContentLoaded se dispare — por eso crear `sb` y arrancar initAuth() se
+// movió adentro de este listener en vez de correr en línea acá mismo: para
+// cuando este código corre, window.supabase ya existe. El resto del script
+// (declaraciones de función, listeners de PWA/offline más abajo) no depende
+// de supabase y sigue ejecutándose igual que siempre, sin esperar nada.
+document.addEventListener('DOMContentLoaded', () => {
+  try{
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        storage: window.localStorage
+      }
+    });
+  }catch(e){ /* sb queda null — manejado junto a initAuth() */ }
+  if(sb){ initAuth(); } else { showConnectionError(); }
+});
 
 async function setPassword(){
   const pw = document.getElementById('newPassword').value;
@@ -13651,14 +13672,14 @@ function showConnectionError(){
     <button class="btn" style="margin-top:14px;" onclick="location.reload()">Reintentar</button>
   `;
 }
-// Fase 28: si `sb` no se pudo crear (ver el try/catch de arriba), ni entrar a
-// initAuth() tiene sentido — cada llamada a sb.auth/sb.from de ahí en más
-// tiraría "Cannot read properties of null", y peor: initAuth() de todos
-// modos terminaría mostrando el formulario de login normal (su propio catch
-// interno se traga el error y sigue "al login"), dejando a la persona
-// escribir su contraseña para chocar con el mismo problema en signInWithPassword().
-// Se corta acá con un error explícito y un botón de reintentar.
-if(sb){ initAuth(); } else { showConnectionError(); }
+// Fase 28: si `sb` no se pudo crear, ni entrar a initAuth() tiene sentido —
+// cada llamada a sb.auth/sb.from de ahí en más tiraría "Cannot read
+// properties of null", y peor: initAuth() de todos modos terminaría
+// mostrando el formulario de login normal (su propio catch interno se traga
+// el error y sigue "al login"), dejando a la persona escribir su contraseña
+// para chocar con el mismo problema en signInWithPassword(). El corte con un
+// error explícito y botón de reintentar vive en el listener de
+// DOMContentLoaded más arriba, junto a donde se crea `sb`.
 
 /* ---------------- PWA: service worker + prompt de instalación ---------------- */
 if('serviceWorker' in navigator){

@@ -29,6 +29,7 @@ node tests/athlete-search.js
 node tests/revenue-summary.js
 node tests/bar-analysis-power-csv.js
 node tests/bar-analysis-compare.js
+node tests/startup-performance.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -61,6 +62,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **revenue-summary.js** — resumen de facturación mensual en Mis Alumnos (análisis de experiencia del coach: "ya registras cada pago, pero no hay un 'cuánto cobré este mes' agregado"). Cubre que la card se oculta sin ningún pago ese mes, que suma solo los pagos CON monto (aclarando cuántos quedaron sin especificar en vez de ocultarlos), y que el filtro de fecha excluye de verdad los pagos de otro mes.
 - **bar-analysis-power-csv.js** — potencia y exportar CSV en Análisis de Barra (pedido: "agregar características de una app de análisis de VBT como Arcus o WL analista"). La app ya tenía calibración + marcado manual + velocidad; esto reutiliza esos mismos datos sin tocar `_barComputeVelocities`. Cubre que sin peso cargado no se muestra potencia (opcional), que con peso la potencia pico/promedio son correctas (F=peso×9.81, P=F×v), que guardar incluye `weight_kg`, y que el CSV exportado tiene las columnas y valores esperados con y sin peso.
 - **bar-analysis-compare.js** — comparar 2 análisis guardados y trayectoria coloreada por velocidad en Análisis de Barra. Cubre que los selects de comparación se llenan con los análisis guardados, que comparar arma ambos gráficos (trayectoria superpuesta normalizada por su propio rango de movimiento + velocidad por índice de punto) con la leyenda correcta, que elegir el mismo análisis en ambos lados avisa en vez de comparar, y que `drawBarTrajectory` sin calibración (análisis viejo) no rompe — sigue mostrando la trayectoria en un solo color.
+- **startup-performance.js** — chequeo de rendimiento del arranque: el script de supabase-js (CDN externo) no tenía `defer` y bloqueaba el parseo de todo el documento hasta terminar de descargar. Cubre que el script ahora tiene `defer`, y que si `window.supabase` nunca llega a existir (CDN lento/bloqueado/caído — este mismo entorno de pruebas reproduce justo ese escenario) la app avisa con un error de conexión y botón de reintentar en vez de quedarse atascada para siempre en "Verificando sesión...".
 
 ## Por qué existe esta carpeta
 
