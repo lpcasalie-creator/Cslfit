@@ -7745,6 +7745,14 @@ function _crossfit17a2PrescribirSkill(mov, opts, wi){
   // la memoria semanal; el movimiento final (lineaFinal) sigue su propio
   // control de repetición de siempre, sin tocar.
   if(opts._used && componentes.length) componentes = componentes.filter(c => !opts._used.has(c));
+  // Fix (auditoría de calidad del generador): estas viñetas tampoco pasaban
+  // por ninguna restricción de lesión — un movimiento final SEGURO (ej.
+  // "Russian Dip", válido para restricción de hombro) podía traer como "paso
+  // previo" fijo de la tabla exactamente el movimiento que la restricción
+  // excluye (CROSSFIT_SKILL_PROGRESION['Russian Dip'] = ['Ring Dip 2x5'] —
+  // "Ring Dip" está en RESTRICTION_EXCLUDE.hombro). Se filtra con el mismo
+  // criterio que ya usa _clasicoOk.
+  if(componentes.length) componentes = componentes.filter(c => _textRestrictOk(c, opts.restriction));
   if(!componentes.length) return lineaFinal;
   return componentes.map(c=>`• ${c}`).join('\n') + `\n${lineaFinal}`;
 }
@@ -8030,13 +8038,46 @@ const CROSSFIT_TRIPLET_CLASICOS = [
   { name:'DT',     cat:'hero',  minLevel:'intermedio' },
   { name:'Badger', cat:'hero',  minLevel:'intermedio' },
 ];
+// Fix (auditoría de calidad del generador, simulación de 578 combinaciones):
+// _crossfitPickClasico/_crossfit17cElegirBenchmark sólo filtraban por
+// nivel/equipamiento — NUNCA por restricción de lesión. Un clásico/benchmark
+// con nombre fijo (Isabel=Snatch, DT=Deadlift+Hang Power Clean+Push Jerk,
+// "El Fondo"=KB Swing (Russian) cargado, etc.) podía caerle a un atleta con
+// restricción de hombro/espalda/rodilla exactamente el movimiento que esa
+// restricción existe para evitar — mientras Fuerza/Skills del MISMO día sí
+// se sustituían correctamente. Se resuelve la descripción real del clásico
+// (inline en CSL_CHIPPER_ORIGINALES/CROSSFIT_17C_TODOS_BENCHMARKS, o buscada
+// en BENCHMARK_WODS para Single/Triplet) y se chequea contra el mismo
+// RESTRICTION_EXCLUDE que ya usa toda Fuerza/Skills — mismo criterio que
+// _wodComboOk con WOD_RESTRICTION_BAN, pero con la lista maestra, porque acá
+// el nombre del movimiento puede venir en cualquier parte del texto fijo del
+// benchmark, no sólo como línea suelta de un combo.
+// Mismo criterio que _wodComboOk con WOD_RESTRICTION_BAN, pero contra la
+// lista maestra RESTRICTION_EXCLUDE — para cualquier texto libre (una línea
+// de progresión de skill, la descripción fija de un benchmark) donde el
+// nombre del movimiento puede venir mezclado con otro texto, no como un
+// nombre de pool limpio (ahí corresponde hasRestriction(), no esto).
+function _textRestrictOk(text, restriction){
+  const ban = RESTRICTION_EXCLUDE[restriction];
+  if(!ban || !text) return true;
+  return !ban.some(b => text.includes(b));
+}
+function _crossfitClasicoDesc(c){
+  if(c.desc) return c.desc;
+  const bm = BENCHMARK_WODS[c.cat] && BENCHMARK_WODS[c.cat].find(w => w.name === c.name);
+  return bm ? bm.desc : '';
+}
+function _clasicoOk(c, restriction){
+  return _textRestrictOk(_crossfitClasicoDesc(c), restriction);
+}
 // `sal` decorrela la semilla de Single vs Triplet — en la práctica nunca se
 // activan el mismo día (son formatos distintos), pero mantiene cada mecanismo
 // independiente por higiene, sin depender de esa exclusión mutua.
 function _crossfitPickClasico(pool, wi, ti, opts, sal){
   const disponibles = pool.filter(c =>
     (opts.level !== 'principiante' || c.minLevel === 'principiante') &&
-    (!c.equipoMin || c.equipoMin === opts.equipment || opts.equipment === 'completo'));
+    (!c.equipoMin || c.equipoMin === opts.equipment || opts.equipment === 'completo') &&
+    _clasicoOk(c, opts.restriction));
   if(!disponibles.length) return null;
   const regenSeed = opts._regenSeed || 0;
   // Bug encontrado y corregido en simulación antes de aprobar (Single): usar el
@@ -9080,7 +9121,7 @@ function autoGenerateProgram(){
     const nBloques = Math.floor(weeksCount / 4);
     for(let b=0; b<nBloques; b++){
       const pos = _crossfit17cElegirPosicion(b, templates.length, weeksCount, cicloBlockOffset);
-      const bm = _crossfit17cElegirBenchmark(b, opts.level, cicloBlockOffset);
+      const bm = _crossfit17cElegirBenchmark(b, opts.level, cicloBlockOffset, opts.restriction);
       _crossfit17cPosiciones[pos.wiGlobal] = { ti: pos.ti, benchmark: bm };
     }
   }
@@ -11994,10 +12035,11 @@ function _crossfit17cElegirPosicion(blockIndex, daysPerWeek, weeksCountTotal, ci
   return { wiGlobal, ti };
 }
 
-function _crossfit17cElegirBenchmark(blockIndex, level, cicloOffset){
+function _crossfit17cElegirBenchmark(blockIndex, level, cicloOffset, restriction){
   cicloOffset = cicloOffset || 0;
   const disponibles = CROSSFIT_17C_TODOS_BENCHMARKS.filter(w =>
-    level!=='principiante' || !CROSSFIT_17C_EXCLUIR_PRINCIPIANTE.test(w.desc));
+    (level!=='principiante' || !CROSSFIT_17C_EXCLUIR_PRINCIPIANTE.test(w.desc)) &&
+    _clasicoOk(w, restriction));
   if(!disponibles.length) return CROSSFIT_17C_TODOS_BENCHMARKS[_movIdx(blockIndex + cicloOffset, 13) % CROSSFIT_17C_TODOS_BENCHMARKS.length];
   const idx = _movIdx(blockIndex + cicloOffset, 13) % disponibles.length;
   return disponibles[idx];
