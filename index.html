@@ -580,6 +580,19 @@
       <p id="homePaymentMsg" style="font-size:12px; margin-top:8px;"></p>
     </div>
 
+    <!-- Fix (análisis de activación: "nadie le avisa al propio alumno si
+         lleva varios días sin entrar" — esa señal solo la veía el coach en
+         Mis Alumnos). Mismo criterio "recordatorio, no bloqueo" que
+         homeTrialCard/homePaymentCard: nunca se muestra sin actividad previa
+         (eso ya lo cubre homeOnboardCard, es "recién empieza", no
+         "inactivo") — ver onLoggedIn. -->
+    <div class="card" id="homeInactiveCard" style="display:none; border-color:var(--lime);">
+      <h3 id="homeInactiveTitle"></h3>
+      <p class="muted" id="homeInactiveDesc"></p>
+      <button class="btn small" style="margin-top:10px;" onclick="requestInactivityFollowup(this)">Avisarle a mi coach</button>
+      <p id="homeInactiveMsg" style="font-size:12px; margin-top:8px;"></p>
+    </div>
+
     <div class="card" id="homeOnboardCard" style="display:none;"></div>
 
     <div class="card" id="homeDashboardCard" style="display:none;">
@@ -2176,28 +2189,20 @@ async function renderHomeDashboard(){
   const checkinsAvailable = !checkinsRes.error;
   const streak = checkinsAvailable ? computeStreakFromDates(checkinDates) : null;
   const checkedInToday = checkinDates.includes(localDateStr(new Date()));
-  const onboardCard = document.getElementById('homeOnboardCard');
   const dashCard = document.getElementById('homeDashboardCard');
 
+  // Fix (análisis de activación: "el único CTA del día 1 es 1RM, no le sirve
+  // a quien solo hace WODs/HYROX" + "sin checklist de primeros pasos") —
+  // homeOnboardCard dejó de armarse acá: ahora es propiedad exclusiva de
+  // renderFirstStepsChecklist() (ver más abajo), que reconoce los 4 tipos de
+  // registro y convive con el dashboard de récords en vez de competir con él
+  // (antes desaparecía apenas había UN rm/score, dejando sin guía a quien le
+  // faltaba cargar el resto).
   if(!rms.length && !scores.length){
     dashCard.style.display = 'none';
-    onboardCard.style.display = 'block';
-    onboardCard.innerHTML = `
-      <div class="onboard-card">
-        <!-- Fix (auditoría de diseño: "un emoji bitmap se coló acá, el resto
-             de la app usa SVG monocromático" — ya existía un comentario de
-             una limpieza anterior exactamente de este mismo problema en otro
-             botón; este caso se les pasó. Mismo trazo que ya usa el ícono de
-             la pestaña RM, para que sea reconocible como "lo mismo". -->
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="width:32px; height:32px; margin:0 auto 10px; display:block; fill:none; stroke:var(--lime); stroke-width:2; stroke-linecap:round; stroke-linejoin:round;"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
-        <h3>Acá va a vivir tu progreso</h3>
-        <p>Registra tu primer 1RM o resultado y la próxima vez que abras la app vas a ver tu evolución, como el resto de tus compañeros.</p>
-        <button class="btn small" style="margin-top:10px;" onclick="showView('rm')">+ Cargar mi primer 1RM</button>
-      </div>`;
     _renderMonthlyRecap(bodyData || [], [], checkinDates);
     return;
   }
-  onboardCard.style.display = 'none';
   dashCard.style.display = 'block';
 
   const achievements = []; // {kind, name, date, isPR, display, numeric, scoreType}
@@ -2305,6 +2310,42 @@ async function _postToCommunityFeed(kind, summary){
   const athlete_name = currentProfile.full_name || currentUser.email;
   await sb.from('activity_feed').insert({ coach_id: currentProfile.coach_id, athlete_id: currentUser.id, athlete_name, kind, summary });
 }
+// Fix (análisis de activación: "CTA único de 1RM" + "sin checklist de
+// primeros pasos"). Independiente de renderHomeDashboard() a propósito —
+// consultas propias y livianas, para que la card conviva con el dashboard de
+// récords en vez de competir con su branching (ver el fix de más arriba, en
+// renderHomeDashboard). Se oculta recién cuando los 4 pasos están hechos —
+// nunca antes, aunque ya haya UNO hecho.
+async function renderFirstStepsChecklist(){
+  const card = document.getElementById('homeOnboardCard');
+  if(!card) return;
+  const [{data: scoreTypes}, bodyRes, hyroxRes] = await Promise.all([
+    sb.from('scores').select('score_type').eq('user_id', currentUser.id),
+    sb.from('body_entries').select('id').eq('user_id', currentUser.id).limit(1),
+    sb.from('hyrox_results').select('id').eq('user_id', currentUser.id).limit(1),
+  ]);
+  const types = scoreTypes || [];
+  const steps = [
+    { done: types.some(s=>s.score_type==='load'), label: 'Cargar tu 1RM', view: 'rm' },
+    { done: types.some(s=>s.score_type!=='load'), label: 'Registrar un WOD', view: 'scores' },
+    { done: (bodyRes.data||[]).length>0, label: 'Anotar tu composición corporal', view: 'body' },
+    { done: (hyroxRes.data||[]).length>0, label: 'Cargar una carrera de HYROX', view: 'hyrox' },
+  ];
+  if(steps.every(s=>s.done)){ card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  card.innerHTML = `
+    <div class="onboard-card">
+      <h3>Primeros pasos</h3>
+      <p>Así es como tu coach ve que estás avanzando — no hace falta hacerlos todos hoy.</p>
+      <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px; text-align:left;">
+        ${steps.map(s => s.done
+          ? `<span class="muted" style="font-size:13px;">✓ <span style="text-decoration:line-through;">${escapeHtml(s.label)}</span></span>`
+          : `<button type="button" class="btn small secondary" onclick="showView('${s.view}')">+ ${escapeHtml(s.label)}</button>`
+        ).join('')}
+      </div>
+    </div>`;
+}
+
 // Fix (análisis comparativo: "sin comunidad/feed social"). activity_feed es
 // una tabla chica aparte (no scores/hyrox_results con RLS más abierta) —
 // solo guarda "momentos que ya cuentan como logro" (ver saveRM/saveScore/
@@ -12856,6 +12897,24 @@ async function requestPaymentFollowup(btn){
     btn.textContent = textoOriginal;
   }
 }
+// Mismo patrón que requestContinueTrial/requestPaymentFollowup.
+async function requestInactivityFollowup(btn){
+  if(btn.disabled) return;
+  btn.disabled = true;
+  const textoOriginal = btn.textContent;
+  btn.textContent = 'Enviando...';
+  const msgEl = document.getElementById('homeInactiveMsg');
+  try{
+    const body = 'Hola! Hace unos días que no registro actividad — ¿todo bien? ¿Ajustamos algo?';
+    const { error } = await sb.from('messages').insert({ athlete_id: currentUser.id, sender_id: currentUser.id, body });
+    if(error){ toast('Error al enviar: '+error.message, 'error'); return; }
+    if(msgEl) msgEl.textContent = '✓ Mensaje enviado — tu coach te responde por el chat.';
+    toast('Mensaje enviado a tu coach', 'success');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = textoOriginal;
+  }
+}
 async function refreshUnreadMessagesBadge(){
   const dot = document.getElementById('messagesUnreadDot');
   if(!dot || !currentUser) return;
@@ -13213,6 +13272,28 @@ async function onLoggedIn(user){
       paymentCard.style.display = 'none';
     }
   }
+  // Fix (análisis de activación: "nadie le avisa al propio alumno si lleva
+  // varios días sin entrar" — esa señal ya existía para el coach en Mis
+  // Alumnos vía getLastActivityMap, nunca para el alumno mismo). Mismo umbral
+  // (>7 días) que ya usa el coach — una sola fuente de verdad. Sin actividad
+  // NUNCA registrada no es "inactividad", es "recién empieza" — eso ya lo
+  // cubre homeOnboardCard/renderFirstStepsChecklist, no se duplica acá.
+  const inactiveCard = document.getElementById('homeInactiveCard');
+  if(inactiveCard){
+    let inactiveDays = null;
+    if(profile && profile.role === 'athlete'){
+      const activityMap = await getLastActivityMap([user.id]);
+      const lastActivity = activityMap[user.id] || null;
+      if(lastActivity) inactiveDays = Math.floor((new Date() - lastActivity) / 86400000);
+    }
+    if(inactiveDays !== null && inactiveDays > 7){
+      inactiveCard.style.display = 'block';
+      document.getElementById('homeInactiveTitle').textContent = `Hace ${inactiveDays} días que no registras actividad`;
+      document.getElementById('homeInactiveDesc').textContent = '¿Todo bien? Avísale a tu coach si necesitas ajustar algo.';
+    } else {
+      inactiveCard.style.display = 'none';
+    }
+  }
   document.getElementById('homeUserEmail').textContent = user.email;
   const wus = document.getElementById('weightUnitSelect'); if(wus) wus.value = currentWeightUnit;
   const wl = document.getElementById('rmWeightLabel'); if(wl) wl.textContent = `Peso (${currentWeightUnit})`;
@@ -13254,6 +13335,7 @@ async function onLoggedIn(user){
   await refreshAssignment();
   renderHomeSessionCompact();
   renderHomeDashboard();
+  renderFirstStepsChecklist();
   renderCommunityFeed();
   await loadWod();
   await Promise.all([refreshPctData(), refreshRmByMovement()]);
