@@ -1669,9 +1669,17 @@
       <p id="barCalibStatus" class="muted" style="font-size:12px; margin-top:6px;">Sin calibrar todavía.</p>
 
       <div id="barPointsList" style="margin-top:8px; font-size:12px; max-height:120px; overflow-y:auto;"></div>
-      <div style="display:flex; gap:8px; margin-top:8px;">
+      <!-- Fix (pedido: "agregar características de una app de análisis de VBT
+           como Arcus o WL analista" — potencia). Opcional a propósito: sin
+           peso cargado se sigue mostrando solo velocidad, no se fuerza el
+           dato para poder calcular algo que no sirve de nada sin saber
+           cuánto pesaba la barra. -->
+      <label style="margin-top:8px;">Peso de la barra (kg) — opcional, para calcular potencia</label>
+      <input type="number" id="barWeightKg" placeholder="Ej: 60" step="0.5" min="0">
+      <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
         <button class="btn small secondary" onclick="clearBarPoints()">Borrar puntos</button>
         <button class="btn small" onclick="calculateBarMetrics()">Calcular métricas</button>
+        <button class="btn small secondary" onclick="exportBarCsv()">Exportar CSV</button>
       </div>
 
       <div id="barResults" style="margin-top:14px;"></div>
@@ -1684,6 +1692,22 @@
     <div class="card">
       <h3>Mis análisis guardados</h3>
       <div id="barAnalysisList"></div>
+    </div>
+
+    <!-- Fix (pedido: "agregar características de una app de análisis de VBT
+         como Arcus o WL analista" — comparar). Superpone FORMA, no posición
+         absoluta en píxeles: dos videos grabados a distinta distancia de
+         cámara no son comparables en píxeles, pero sí en cómo se ve la
+         trayectoria normalizada a su propio rango de movimiento. -->
+    <div class="card">
+      <h3>Comparar análisis</h3>
+      <p class="muted">Elige 2 análisis guardados para ver sus trayectorias y velocidades superpuestas.</p>
+      <label>Análisis A</label>
+      <select id="barCompareA"></select>
+      <label>Análisis B</label>
+      <select id="barCompareB"></select>
+      <button class="btn small secondary" style="margin-top:8px;" onclick="compareBarAnalyses()">Comparar</button>
+      <div id="barCompareResult" style="margin-top:14px;"></div>
     </div>
   </section>
 
@@ -12103,16 +12127,69 @@ function _barComputeVelocities(points, calibRatio){
   return { peakV, velocities };
 }
 
+// Fix (pedido: potencia). Potencia = Fuerza × velocidad, Fuerza ≈ peso × g —
+// misma simplificación que usan las apps de VBT económicas (ignora la
+// componente de aceleración de la barra). Como es la velocidad escalada por
+// una constante, nunca hace falta tocar _barComputeVelocities: alcanza con
+// multiplicar lo que ya calcula.
+const GRAVITY_MS2 = 9.81;
+function _barPowerW(velocityMs, weightKg){ return velocityMs * weightKg * GRAVITY_MS2; }
+
+// Fix (pedido: exportar a CSV). Misma fuente de datos que ya usa
+// _barComputeVelocities/drawBarTrajectory — nunca se inventa un cálculo
+// aparte solo para el CSV.
+function _buildBarCsv(points, calibRatio, weightKg){
+  const sorted = [...points].sort((a,b)=>a.t-b.t);
+  const { velocities } = _barComputeVelocities(sorted, calibRatio);
+  const header = weightKg ? 't_s,x_px,y_px,velocity_m_s,power_w' : 't_s,x_px,y_px,velocity_m_s';
+  const rows = sorted.map((p,i)=>{
+    const v = i===0 ? '' : velocities[i-1].toFixed(4);
+    const power = (weightKg && i>0) ? _barPowerW(velocities[i-1], weightKg).toFixed(1) : '';
+    return weightKg ? `${p.t.toFixed(3)},${p.x.toFixed(1)},${p.y.toFixed(1)},${v},${power}` : `${p.t.toFixed(3)},${p.x.toFixed(1)},${p.y.toFixed(1)},${v}`;
+  });
+  return [header, ...rows].join('\n');
+}
+function _downloadCsv(filename, csv){
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+function exportBarCsv(id){
+  let points, calibRatio, weightKg, movement;
+  if(id){
+    const a = _barAnalysisCache.find(x=>x.id===id);
+    if(!a || !a.points || !a.points.length || !a.calib_ratio){ toast('Este análisis no tiene puntos guardados para exportar.', 'error'); return; }
+    points = a.points; calibRatio = a.calib_ratio; weightKg = a.weight_kg; movement = a.movement;
+  } else {
+    if(!barCalibRatio || barPoints.length<2){ toast('Primero calcula las métricas.', 'info'); return; }
+    points = barPoints; calibRatio = barCalibRatio;
+    weightKg = parseFloat(document.getElementById('barWeightKg').value) || null;
+    movement = document.getElementById('barMovementName').value.trim() || 'analisis';
+  }
+  const csv = _buildBarCsv(points, calibRatio, weightKg);
+  const safeName = movement.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'analisis';
+  _downloadCsv(`${safeName}-${_todayDateStr()}.csv`, csv);
+}
+
 function calculateBarMetrics(){
   if(!barCalibRatio){ toast('Primero calibra con una distancia conocida (modo Calibrar, 2 puntos).', 'info'); return; }
   if(barPoints.length<2){ toast('Necesitas al menos 2 puntos marcados (modo Marcar barra).', 'info'); return; }
   const { peakV, velocities } = _barComputeVelocities(barPoints, barCalibRatio);
   if(!velocities.length){ toast('No se pudo calcular — revisa que los puntos tengan tiempos distintos.', 'error'); return; }
   const avgV = velocities.reduce((s,x)=>s+x,0)/velocities.length;
-  _lastBarMetrics = { peakV, avgV, velocities };
+  const weightKg = parseFloat(document.getElementById('barWeightKg').value) || null;
+  _lastBarMetrics = { peakV, avgV, velocities, weightKg };
+  const powerLines = weightKg
+    ? `<p><b>Potencia pico:</b> <span style="color:var(--lime);">${_barPowerW(peakV, weightKg).toFixed(0)} W</span></p>
+       <p><b>Potencia promedio:</b> ${_barPowerW(avgV, weightKg).toFixed(0)} W</p>`
+    : '';
   document.getElementById('barResults').innerHTML = `
     <p><b>Velocidad pico:</b> <span style="color:var(--lime);">${peakV.toFixed(2)} m/s</span></p>
     <p><b>Velocidad promedio:</b> ${avgV.toFixed(2)} m/s</p>
+    ${powerLines}
     <canvas id="barVelChart" width="600" height="180" style="width:100%; max-width:600px; margin-top:8px;"></canvas>
   `;
   drawSimpleLineChart('barVelChart', velocities);
@@ -12136,14 +12213,20 @@ async function saveBarAnalysis(btn){
       avg_velocity: _lastBarMetrics.avgV,
       points: barPoints,
       calib_ratio: barCalibRatio,
+      weight_kg: _lastBarMetrics.weightKg,
     };
     let { error } = await sb.from('wl_analysis').insert(payload);
-    // La columna `calib_ratio` puede no existir todavía en Supabase (se agregó para
-    // poder reconstruir el gráfico de velocidad al revisar un análisis guardado).
-    // Si falta, se reintenta sin ella para que guardar nunca deje de funcionar —
-    // mismo criterio defensivo que ya usa saveActiveProgram con `sessions`.
+    // Las columnas `calib_ratio` y `weight_kg` pueden no existir todavía en
+    // Supabase (se agregaron después) — mismo criterio defensivo que ya usa
+    // saveActiveProgram con `sessions`: si falta alguna, se reintenta sin
+    // ella para que guardar nunca deje de funcionar.
+    if(error && /weight_kg/i.test(error.message || '') && /column|schema|does not exist/i.test(error.message || '')){
+      const { weight_kg: _omitido, ...sinPeso } = payload;
+      console.warn('La columna `weight_kg` aún no existe en Supabase; se guarda sin ella (no se podrá calcular potencia después). Ejecuta: ALTER TABLE wl_analysis ADD COLUMN weight_kg numeric;');
+      ({ error } = await sb.from('wl_analysis').insert(sinPeso));
+    }
     if(error && /calib_ratio/i.test(error.message || '') && /column|schema|does not exist/i.test(error.message || '')){
-      const { calib_ratio: _omitido, ...sinCalib } = payload;
+      const { calib_ratio: _omitido, weight_kg: _omitido2, ...sinCalib } = payload;
       console.warn('La columna `calib_ratio` aún no existe en Supabase; se guarda sin ella (no se podrá revisar el gráfico después). Ejecuta: ALTER TABLE wl_analysis ADD COLUMN calib_ratio numeric;');
       ({ error } = await sb.from('wl_analysis').insert(sinCalib));
     }
@@ -12163,23 +12246,119 @@ async function renderBarAnalysisList(){
   if(error){ el.innerHTML = `<p class="muted">Error: ${error.message}</p>`; return; }
   _barAnalysisCache = data || [];
   if(!_barAnalysisCache.length){ el.innerHTML = emptyStateHtml('Sin análisis guardados todavía.'); return; }
-  el.innerHTML = _barAnalysisCache.map(a=>`<div class="score-item" style="flex-direction:column; align-items:stretch;">
+  el.innerHTML = _barAnalysisCache.map(a=>{
+    const powerLine = a.weight_kg
+      ? ` · potencia pico ${_barPowerW(Number(a.peak_velocity), Number(a.weight_kg)).toFixed(0)} W`
+      : '';
+    return `<div class="score-item" style="flex-direction:column; align-items:stretch;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-        <span><b>${escapeHtml(a.movement)}</b> — pico ${Number(a.peak_velocity).toFixed(2)} m/s, prom ${Number(a.avg_velocity).toFixed(2)} m/s<br>
+        <span><b>${escapeHtml(a.movement)}</b> — pico ${Number(a.peak_velocity).toFixed(2)} m/s, prom ${Number(a.avg_velocity).toFixed(2)} m/s${powerLine}<br>
         <span class="muted">${new Date(a.created_at).toLocaleDateString('es-CL')}</span></span>
-        <span style="display:flex; gap:10px; flex-shrink:0;">
+        <span style="display:flex; gap:10px; flex-shrink:0; flex-wrap:wrap;">
           <button type="button" class="del" style="color:var(--lime);" onclick="toggleBarAnalysisDetail('${a.id}')">Ver</button>
+          <button type="button" class="del" onclick="exportBarCsv('${a.id}')">CSV</button>
           <button type="button" class="del" onclick="deleteBarAnalysis('${a.id}')">Borrar</button>
         </span>
       </div>
       <div id="barDetail_${a.id}" style="display:none; margin-top:10px;"></div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
+  renderBarCompareOptions();
+}
+
+// Fix (pedido: comparar 2 análisis lado a lado). Se repuebla cada vez que
+// cambia _barAnalysisCache (guardar/borrar) para que los selects nunca
+// queden apuntando a un análisis que ya no existe.
+function renderBarCompareOptions(){
+  const selA = document.getElementById('barCompareA'), selB = document.getElementById('barCompareB');
+  if(!selA || !selB) return;
+  const prevA = selA.value, prevB = selB.value;
+  const options = '<option value="">— Elige uno —</option>' + _barAnalysisCache.map(a=>
+    `<option value="${a.id}">${escapeHtml(a.movement)} — ${new Date(a.created_at).toLocaleDateString('es-CL')}</option>`
+  ).join('');
+  selA.innerHTML = options; selB.innerHTML = options;
+  if(_barAnalysisCache.some(a=>a.id===prevA)) selA.value = prevA;
+  if(_barAnalysisCache.some(a=>a.id===prevB)) selB.value = prevB;
+}
+
+// Superpone FORMA, no posición absoluta en píxeles: dos videos grabados a
+// distinta distancia de cámara no son comparables en píxeles, pero sí en
+// cómo se ve la trayectoria normalizada a su propio rango de movimiento
+// (mismo criterio que ya usa drawBarTrajectory, uno independiente por lado).
+function _drawBarTrajectoryOverlay(ctx, canvasW, canvasH, points, color){
+  const sorted = [...points].sort((a,b)=>a.t-b.t);
+  const xs = sorted.map(p=>p.x), ys = sorted.map(p=>p.y);
+  const minX=Math.min(...xs), maxX=Math.max(...xs), minY=Math.min(...ys), maxY=Math.max(...ys);
+  const spanX = Math.max(1, maxX-minX), spanY = Math.max(1, maxY-minY);
+  const pad = 20;
+  const scale = Math.min((canvasW-pad*2)/spanX, (canvasH-pad*2)/spanY);
+  const toCanvas = p => ({ x: pad + (p.x-minX)*scale, y: canvasH - pad - (p.y-minY)*scale });
+  ctx.strokeStyle = color; ctx.lineWidth = 2;
+  ctx.beginPath();
+  sorted.forEach((p,i)=>{ const cp=toCanvas(p); if(i===0) ctx.moveTo(cp.x,cp.y); else ctx.lineTo(cp.x,cp.y); });
+  ctx.stroke();
+}
+function compareBarAnalyses(){
+  const idA = document.getElementById('barCompareA').value, idB = document.getElementById('barCompareB').value;
+  const el = document.getElementById('barCompareResult');
+  if(!idA || !idB){ toast('Elige los 2 análisis a comparar.', 'info'); return; }
+  if(idA === idB){ toast('Elige 2 análisis distintos.', 'info'); return; }
+  const a = _barAnalysisCache.find(x=>x.id===idA), b = _barAnalysisCache.find(x=>x.id===idB);
+  if(!a || !b || !a.points || !b.points || !a.points.length || !b.points.length || !a.calib_ratio || !b.calib_ratio){
+    el.innerHTML = '<p class="muted" style="font-size:12px;">Uno de los análisis elegidos no tiene puntos o calibración guardados — no se puede comparar.</p>';
+    return;
+  }
+  el.innerHTML = `
+    <p style="font-size:12px;"><span style="color:var(--lime);">●</span> ${escapeHtml(a.movement)} (${new Date(a.created_at).toLocaleDateString('es-CL')}) &nbsp; <span style="color:#ffffff;">●</span> ${escapeHtml(b.movement)} (${new Date(b.created_at).toLocaleDateString('es-CL')})</p>
+    <div class="muted" style="font-size:11px; text-transform:uppercase; letter-spacing:.05em; margin:8px 0 4px;">Trayectorias (forma, no posición absoluta)</div>
+    <canvas id="barCompareTraj" width="300" height="180" style="width:100%; max-width:300px; background:#000; border-radius:6px;"></canvas>
+    <div class="muted" style="font-size:11px; text-transform:uppercase; letter-spacing:.05em; margin:10px 0 4px;">Velocidad (por índice de punto, no por tiempo absoluto)</div>
+    <canvas id="barCompareVel" width="300" height="120" style="width:100%; max-width:300px;"></canvas>
+  `;
+  const trajC = document.getElementById('barCompareTraj');
+  const trajCtx = trajC.getContext('2d');
+  trajCtx.clearRect(0,0,trajC.width,trajC.height);
+  _drawBarTrajectoryOverlay(trajCtx, trajC.width, trajC.height, a.points, '#CCFF00');
+  _drawBarTrajectoryOverlay(trajCtx, trajC.width, trajC.height, b.points, '#ffffff');
+
+  const velA = _barComputeVelocities(a.points, a.calib_ratio).velocities;
+  const velB = _barComputeVelocities(b.points, b.calib_ratio).velocities;
+  const velC = document.getElementById('barCompareVel');
+  const velCtx = velC.getContext('2d');
+  velCtx.clearRect(0,0,velC.width,velC.height);
+  const maxV = Math.max(...velA, ...velB, 0.01);
+  const drawSeries = (values, color) => {
+    if(!values.length) return;
+    velCtx.strokeStyle = color; velCtx.lineWidth = 2;
+    velCtx.beginPath();
+    values.forEach((v,i)=>{
+      const x = (i/(values.length-1||1)) * (velC.width-20) + 10;
+      const y = velC.height-10 - (v/maxV) * (velC.height-20);
+      if(i===0) velCtx.moveTo(x,y); else velCtx.lineTo(x,y);
+    });
+    velCtx.stroke();
+  };
+  drawSeries(velA, '#CCFF00');
+  drawSeries(velB, '#ffffff');
+}
+
+// Fix (pedido: trayectoria coloreada por velocidad). Interpola entre rojo
+// (más lento de ESTE análisis) y lima (más rápido) — mismo criterio de color
+// que el resto de la app (rojo=mal, lima=bien), nunca absoluto entre
+// análisis distintos (cada uno se colorea contra su propio máximo).
+function _velocityColor(v, maxV){
+  const t = maxV>0 ? Math.max(0, Math.min(1, v/maxV)) : 0;
+  const from = [255,140,140], to = [204,255,0];
+  const rgb = from.map((ch,i)=>Math.round(ch + (to[i]-ch)*t));
+  return `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
 }
 
 // Reconstruye trayectoria + curva de velocidad de un análisis ya guardado, sin
 // necesitar el video original — solo los puntos (x,y,t) y la calibración
-// (cm/pixel) que quedaron guardados junto al análisis.
-function drawBarTrajectory(canvasId, points){
+// (cm/pixel) que quedaron guardados junto al análisis. Con calibRatio, cada
+// tramo se pinta según su propia velocidad; sin ella (análisis viejo
+// guardado antes de que existiera esa columna) se mantiene un solo color.
+function drawBarTrajectory(canvasId, points, calibRatio){
   const c = document.getElementById(canvasId);
   if(!c || !points.length) return;
   const ctx = c.getContext('2d');
@@ -12194,10 +12373,17 @@ function drawBarTrajectory(canvasId, points){
     y: c.height - pad - (p.y-minY)*scale, // invierte Y: en video crece hacia abajo, acá "arriba" queda arriba
   });
   const sorted = [...points].sort((a,b)=>a.t-b.t);
-  ctx.strokeStyle = '#CCFF00'; ctx.lineWidth = 2;
-  ctx.beginPath();
-  sorted.forEach((p,i)=>{ const cp=toCanvas(p); if(i===0) ctx.moveTo(cp.x,cp.y); else ctx.lineTo(cp.x,cp.y); });
-  ctx.stroke();
+  let segVelocities = null, maxV = 0;
+  if(calibRatio){
+    segVelocities = _barComputeVelocities(sorted, calibRatio).velocities;
+    maxV = segVelocities.length ? Math.max(...segVelocities) : 0;
+  }
+  ctx.lineWidth = 2;
+  for(let i=1;i<sorted.length;i++){
+    const from = toCanvas(sorted[i-1]), to = toCanvas(sorted[i]);
+    ctx.strokeStyle = segVelocities ? _velocityColor(segVelocities[i-1], maxV) : '#CCFF00';
+    ctx.beginPath(); ctx.moveTo(from.x,from.y); ctx.lineTo(to.x,to.y); ctx.stroke();
+  }
   const start = toCanvas(sorted[0]);
   ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(start.x,start.y,4,0,Math.PI*2); ctx.fill();
   const end = toCanvas(sorted[sorted.length-1]);
@@ -12216,13 +12402,17 @@ function toggleBarAnalysisDetail(id){
     el.innerHTML = '<p class="muted" style="font-size:12px;">Este análisis se guardó antes de que la app registrara la calibración — solo quedaron los promedios. Los análisis nuevos van a poder revisarse en detalle.</p>';
     return;
   }
+  const powerLine = a.weight_kg
+    ? `<p style="font-size:12px;"><b>Potencia:</b> pico ${_barPowerW(Number(a.peak_velocity), Number(a.weight_kg)).toFixed(0)} W · prom ${_barPowerW(Number(a.avg_velocity), Number(a.weight_kg)).toFixed(0)} W</p>`
+    : '';
   el.innerHTML = `
+    ${powerLine}
     <div class="muted" style="font-size:11px; text-transform:uppercase; letter-spacing:.05em; margin-bottom:4px;">Trayectoria de la barra</div>
     <canvas id="barTraj_${id}" width="300" height="180" style="width:100%; max-width:300px; background:#000; border-radius:6px;"></canvas>
     <div class="muted" style="font-size:11px; text-transform:uppercase; letter-spacing:.05em; margin:10px 0 4px;">Velocidad por tramo</div>
     <canvas id="barVelDetail_${id}" width="300" height="120" style="width:100%; max-width:300px;"></canvas>
   `;
-  drawBarTrajectory(`barTraj_${id}`, points);
+  drawBarTrajectory(`barTraj_${id}`, points, a.calib_ratio);
   const { velocities } = _barComputeVelocities(points, a.calib_ratio);
   drawSimpleLineChart(`barVelDetail_${id}`, velocities);
 }
