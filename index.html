@@ -5541,10 +5541,18 @@ function _hyroxDay(kind){
 
     const domain = HYROX_DOMAIN_BY_KIND[kind];
     const pattern = HYROX_PATTERN_BY_KIND[kind];
+    // Fix (auditoría de calidad del generador): este Core era un texto fijo
+    // ("Core: Plancha 3x40s · Dead Bug 3x10/lado") en TODOS los días y TODAS
+    // las semanas de cualquier programa de HYROX, sin variar nunca — a
+    // diferencia de todo lo demás en el programa. Se reutiliza el mismo pool
+    // que ya usa Cardio (CARDIO_ACCESSORY) con _pickAcc (memoria semanal vía
+    // opts._used, mismo mecanismo que ya usa Gimnasia para sus accesorios) en
+    // vez de un string suelto.
+    const core = _pickAcc(CARDIO_ACCESSORY, _mixIdx(wi, ti, 9), opts);
     const out = { _pattern: pattern, _domain: domain };
     out._session = _buildSession(out, {
       wi, ti, isTest:false, opts, focus:'hyrox', pattern, domain,
-      strMovements:[ mkMovement({name:"Core: Plancha 3x40s · Dead Bug 3x10/lado", pattern:'core', raw:"Core: Plancha 3x40s · Dead Bug 3x10/lado"}) ],
+      strMovements:[ mkMovement({name:core, pattern:'core', raw:core}) ],
       skillMovements:[ mkMovement({name:skillLine, pattern:'monostructural', notes:'Drill técnico', raw:skillLine}) ],
       wodMovements:[ mkMovement({name:piece.split('\n')[0], pattern, notes:`HYROX — ${kind}`, raw:piece}) ],
       strType:'accessory',
