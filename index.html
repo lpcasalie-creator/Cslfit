@@ -4690,7 +4690,25 @@ function _wodBlock(wi, ti, opts, domain, variant){
   const poolAll = WOD_COMBOS[domain] || WOD_COMBOS.corto;
   const poolFiltrado = poolAll.filter(c => _wodComboOk(c, opts.restriction));
   const pool = poolFiltrado.length ? poolFiltrado : poolAll;
-  const c = _pick(pool, _mixIdx(wi, ti, (variant||0)*3));
+  // Fix (auditoría de calidad del generador): el índice salía directo del hash
+  // (wi,ti,variant) sin memoria de qué combo ya se usó esta semana — con un
+  // pool chico (3-4 combos) y varios días compartiendo el mismo dominio
+  // ('corto' es el más común en Fuerza/Musculación), dos días distintos de la
+  // misma semana podían terminar con el WOD de cierre idéntico, palabra por
+  // palabra (confirmado por simulación: ~1 de cada 15 semanas). Mismo criterio
+  // que ya usa _pickAcc con opts._used: si el pick ya se usó esta semana, se
+  // prueba el siguiente índice del mismo pool — nunca se bloquea, sólo se evita
+  // si hay una alternativa real.
+  let idx = _mixIdx(wi, ti, (variant||0)*3);
+  if(opts._usedWodCombos){
+    for(let tries=0; tries<pool.length; tries++){
+      const candidate = pool[((idx % pool.length) + pool.length) % pool.length];
+      if(!opts._usedWodCombos.has(domain+'::'+candidate.join('\n'))) break;
+      idx++;
+    }
+  }
+  const c = _pick(pool, idx);
+  if(opts._usedWodCombos) opts._usedWodCombos.add(domain+'::'+c.join('\n'));
   const cap = _scaleCap(_domainBaseCap(domain, wi), opts);
   const fmt = (variant||0) === 0 ? `AMRAP ${cap}'` : `${Math.max(3, Math.round(cap/4))} rondas For Time (cap ${cap}')`;
   return `${fmt}:\n${c.join('\n')}`;
@@ -5327,7 +5345,18 @@ function _gimnasiaWod(wi, domain, ti, opts){
   const medio = [["10 Ring Rows","12 Air Squats","200m Run"],["8 Push-ups","15 Air Squats"],["10 Burpees","10 Sit-ups","200m Run"],["12 Air Squats","10 Push-ups"]];
   const largo = [["5 Burpees","8 Push-ups","12 Air Squats"],["8 Burpees","10 Push-ups","15 Air Squats","200m Run"],["10 Sit-ups","10 Push-ups","200m Run"]];
   const pool = domain==='corto'?short:domain==='medio'?medio:largo;
-  const c = _pick(pool, _mixIdx(wi, ti, 7));
+  // Fix (auditoría de calidad del generador, mismo hallazgo que _wodBlock):
+  // misma memoria semanal — ver el comentario largo en _wodBlock.
+  let idx = _mixIdx(wi, ti, 7);
+  if(opts && opts._usedWodCombos){
+    for(let tries=0; tries<pool.length; tries++){
+      const candidate = pool[((idx % pool.length) + pool.length) % pool.length];
+      if(!opts._usedWodCombos.has('gimnasia::'+domain+'::'+candidate.join('\n'))) break;
+      idx++;
+    }
+  }
+  const c = _pick(pool, idx);
+  if(opts && opts._usedWodCombos) opts._usedWodCombos.add('gimnasia::'+domain+'::'+c.join('\n'));
   const baseCap = domain==='corto' ? 8+Math.min(wi,3) : domain==='medio' ? 12+Math.min(wi,4) : 18+Math.min(wi,4);
   const cap = _scaleCap(baseCap, opts);
   return `AMRAP ${cap}':\n${c.join('\n')}`;
@@ -9086,6 +9115,12 @@ function autoGenerateProgram(){
     opts._used = (focus==='crossfit' && _crossfit17bUltimoDiaMovs)
       ? new Set(_crossfit17bUltimoDiaMovs)
       : new Set();   // memoria de movimientos de ESTA semana (evita repetir entre días)
+    // Fix (auditoría de calidad del generador): memoria semanal del WOD de
+    // cierre elegido por _wodBlock/_gimnasiaWod (Fuerza, Musculación,
+    // Gimnasia) — mismo criterio que opts._used, para que 2 días de la semana
+    // con el mismo dominio no reciban el WOD de cierre idéntico. Inerte para
+    // Cardio y HYROX, que no llaman a ninguna de las dos funciones.
+    opts._usedWodCombos = new Set();
     // Fase 26: unión de las últimas 2 semanas completas — capa extra sobre
     // _used, sólo CrossFit (queda null para los otros 5 enfoques).
     opts._recentWodMovs = (focus==='crossfit')
