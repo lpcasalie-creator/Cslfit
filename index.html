@@ -1244,9 +1244,25 @@
       <div id="readinessAlertsList" style="margin-top:10px;"></div>
     </div>
 
+    <!-- Fix (análisis de experiencia del coach: "ya registras cada pago,
+         pero no hay un 'cuánto cobré este mes' agregado" — hay que sumarlo
+         a mano). Oculta sin ningún pago registrado este mes (nada que
+         resumir todavía, no es un hueco que llenar como homeOnboardCard). -->
+    <div class="card" id="revenueSummaryCard" style="display:none;">
+      <h2>Este mes</h2>
+      <div id="revenueSummaryBody"></div>
+    </div>
+
     <div class="card">
       <h2>Mis Alumnos</h2>
       <p class="muted">Se crean solos cuando alguien se loguea por primera vez con su email.</p>
+      <!-- Fix (análisis de experiencia del coach: "con un roster grande hay
+           que scrollear toda la lista para encontrar a alguien" — sin
+           buscador). Vive FUERA de athletesList a propósito: ese div se
+           reescribe entero en cada render, lo que borraría lo que el coach
+           esté escribiendo. Filtra en el cliente sobre lo ya cargado (ver
+           filterAthletesList), sin volver a consultar Supabase por cada letra. -->
+      <input type="text" id="athleteSearchInput" placeholder="Buscar por nombre o email..." oninput="filterAthletesList()" style="margin-bottom:10px;">
       <div id="athletesList" style="margin-top:10px;"></div>
     </div>
   </section>
@@ -1974,7 +1990,7 @@ function showView(id){
     else if(isTrackingOnly){ renderProgList(); renderDayOrderPickers(); }
     else { renderActiveProgPreview(); }
   }
-  if(id==='athletes'){ renderAthletesList(); renderInviteCodesList(); }
+  if(id==='athletes'){ renderAthletesList(); renderInviteCodesList(); renderRevenueSummary(); }
   if(id==='ranking'){ populateRankingMovements(); }
   if(id==='skills'){ refreshSkillsHistory().then(()=>{ renderSkillsSliders(); populateSkillsDates(); renderSkillsHistory(); }); }
   if(id==='body'){ renderBodyList().then(populateBodyChart); renderMacroTarget(); renderMacroLogList(); }
@@ -10202,6 +10218,31 @@ async function delAthletePayment(id, athleteId){
 }
 const PAYMENT_METHOD_LABELS = { efectivo:'Efectivo', transferencia:'Transferencia', webpay:'Webpay', mercadopago:'Mercado Pago', otro:'Otro' };
 
+// Fix (análisis de experiencia del coach: "ya registras cada pago, pero no
+// hay un 'cuánto cobré este mes' agregado" — hoy hay que sumarlo a mano).
+// Suma solo los pagos CON monto (los marcados con "Marcar pagado hoy" sin
+// detalle no tienen amount) — el conteo total sí incluye esos, para que no
+// parezca que faltan pagos que en realidad sí quedaron registrados.
+async function renderRevenueSummary(){
+  const card = document.getElementById('revenueSummaryCard');
+  if(!card) return;
+  const now = new Date();
+  const first = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`;
+  const last = localDateStr(new Date(now.getFullYear(), now.getMonth()+1, 0));
+  const { data, error } = await sb.from('payment_log').select('amount')
+    .eq('coach_id', currentUser.id).gte('paid_on', first).lte('paid_on', last);
+  if(error || !data || !data.length){ card.style.display = 'none'; return; }
+  const withAmount = data.filter(r=>r.amount!=null);
+  const total = withAmount.reduce((s,r)=>s+Number(r.amount), 0);
+  const sinMonto = data.length - withAmount.length;
+  card.style.display = 'block';
+  const totalStr = total>0 ? `$${total.toLocaleString('es-CL')}` : 'Sin montos registrados';
+  document.getElementById('revenueSummaryBody').innerHTML = `
+    <p style="font-size:28px; font-weight:800; color:var(--lime); margin:0;">${totalStr}</p>
+    <p class="muted" style="font-size:12px; margin-top:4px;">${data.length} pago${data.length>1?'s':''} registrado${data.length>1?'s':''} este mes${sinMonto ? ` · ${sinMonto} sin monto especificado` : ''}</p>
+  `;
+}
+
 /* ---------------- ALUMNOS: acciones en lote ---------------- */
 // Fix (pedido: marcar pagados y reasignar programa a varios alumnos de una).
 // toggleAthleteSelect/toggleSelectAllAthletes solo tocan el DOM de la barra
@@ -10431,7 +10472,28 @@ async function renderAthletesList(){
     <button class="btn small secondary" style="font-size:11px;" onclick="clearAthleteSelection()">Cancelar</button>
   </div>`;
 
-  const rowsHtml = withPayment.map(a=>{
+  // Fix (análisis de experiencia del coach: buscador en Mis Alumnos) — se
+  // cachea lo ya calculado para que filterAthletesList() pueda filtrar y
+  // volver a pintar solo las filas, sin repetir las consultas a Supabase.
+  _withPaymentCache = withPayment;
+  _athleteAssignMap = map;
+  // El buscador NO se limpia acá a propósito: casi toda acción sobre un
+  // alumno (marcar pagado, asignar programa, etc.) termina llamando de
+  // nuevo a renderAthletesList() — si se borrara el término cada vez, buscar
+  // a alguien y tocar un botón de su fila haría "olvidar" la búsqueda y
+  // mostrar el roster entero de nuevo. filterAthletesList() respeta lo que
+  // ya esté escrito en el input.
+  el.innerHTML = summaryHtml + `<div id="athleteRows"></div>`;
+  filterAthletesList();
+}
+let _withPaymentCache = [];
+let _athleteAssignMap = {};
+function _renderAthleteRows(list, map){
+  const progOptions = (selectedId) => _coachProgramsCache.length
+    ? _coachProgramsCache.map(p=>`<option value="${p.id}" ${p.id===selectedId?'selected':''}>${escapeHtml(p.name)}</option>`).join('')
+    : '<option value="">Crea un programa primero</option>';
+  if(!list.length) return emptyStateHtml('Ningún alumno coincide con la búsqueda.');
+  return list.map(a=>{
     const asg = map[a.id];
     const info = asg ? `${escapeHtml(asg.programs.name)} · desde ${asg.start_date}` : 'Sin programa asignado';
     const joinedDate = a.created_at ? new Date(a.created_at).toLocaleDateString('es-CL') : '—';
@@ -10595,8 +10657,15 @@ async function renderAthletesList(){
       </div>
     </div>`;
   }).join('');
-
-  el.innerHTML = summaryHtml + rowsHtml;
+}
+function filterAthletesList(){
+  const rowsEl = document.getElementById('athleteRows');
+  if(!rowsEl) return; // todavía no se renderizó la lista una vez (ej. sin alumnos)
+  const term = document.getElementById('athleteSearchInput').value.trim().toLowerCase();
+  const filtered = term
+    ? _withPaymentCache.filter(a => (a.full_name||'').toLowerCase().includes(term) || (a.email||'').toLowerCase().includes(term))
+    : _withPaymentCache;
+  rowsEl.innerHTML = _renderAthleteRows(filtered, _athleteAssignMap);
 }
 async function toggleAthleteProgress(athleteId){
   const el = document.getElementById(`athleteProgress_${athleteId}`);
