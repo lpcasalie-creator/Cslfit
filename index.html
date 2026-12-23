@@ -4599,19 +4599,26 @@ function _movFor(patternKey, wi, ti, opts, dedup){
 
 const GEN_POOLS = {
   fuerza: {
-    squat: { limitado:["DB Goblet Squat","DB Bulgarian Split Squat","DB Front Rack Reverse Lunge","DB Front Foot Elevated Split Squat","DB Deficit Reverse Lunge","DB Single-Leg Box Squat"],
+    // Fix (pedido: "agrega todos los movimientos que se pueden hacer con TRX
+    // y/o anillas") — se agregan AL FINAL de cada pool "limitado" que tenga un
+    // reemplazo real con esos implementos (nunca se saca nada existente), para
+    // que _filtrarPoolPorEquipo tenga algo compatible que elegir en vez de caer
+    // siempre al fallback de "sin alternativa, se usa el pool sin filtrar".
+    // push_vertical/hinge pesado/olímpicos quedan sin agregar — no hay un
+    // reemplazo real de press overhead cargado ni de oly lifts con TRX/anillas.
+    squat: { limitado:["DB Goblet Squat","DB Bulgarian Split Squat","DB Front Rack Reverse Lunge","DB Front Foot Elevated Split Squat","DB Deficit Reverse Lunge","DB Single-Leg Box Squat","TRX Pistol Squat asistido"],
              completo:["Back Squat","Front Squat","Box Squat","Pause Back Squat","Tempo Back Squat","Front Box Squat"] },
     push_vertical: { limitado:["DB Seated Strict Press","DB Arnold Press","DB Push Press (impulso con piernas)","DB Z Press (sentado en el suelo)","Single-Arm DB Strict Press","KB Bottoms-Up Press"],
              completo:["Strict Press","Push Press","Push Jerk","Split Jerk","Behind-the-Neck Press","Power Jerk"] },
-    push_horizontal: { limitado:["DB Floor Press","DB Incline Press (pies en banco)","DB Tempo Floor Press","Single-Arm DB Floor Press","DB Squeeze Press","DB Close-Grip Floor Press"],
+    push_horizontal: { limitado:["DB Floor Press","DB Incline Press (pies en banco)","DB Tempo Floor Press","Single-Arm DB Floor Press","DB Squeeze Press","DB Close-Grip Floor Press","Ring Push-up","TRX Chest Press"],
              completo:["Bench Press","Close-Grip Bench Press","Incline Bench Press","Floor Press","Pause Bench Press","Spoto Press"] },
-    hinge: { limitado:["DB RDL","Single-Leg DB RDL","KB Deadlift","DB Stiff-Leg Deadlift","DB Good Morning","Suitcase Deadlift DB"],
+    hinge: { limitado:["DB RDL","Single-Leg DB RDL","KB Deadlift","DB Stiff-Leg Deadlift","DB Good Morning","Suitcase Deadlift DB","TRX Hamstring Curl"],
              completo:["Deadlift","Sumo Deadlift","Deficit Deadlift","Snatch-Grip Deadlift","Pause Deadlift","Romanian Deadlift"] },
     pull_vertical: { limitado:["Banded Pull-up progresión","Ring Row vertical (pies elevados)","DB High Pull","KB High Pull","Pull-up asistido con banda","Negative Pull-up"],
              completo:["Strict Pull-up","Kipping Pull-up","Chest-to-Bar Pull-up","Weighted Pull-up","Butterfly Pull-up","Clean High Pull"] },
-    pull_horizontal: { limitado:["DB Bent-Over Row","Single-Arm DB Row","DB Renegade Row","Chest-Supported DB Row","Meadows Row DB","DB Seal Row"],
+    pull_horizontal: { limitado:["DB Bent-Over Row","Single-Arm DB Row","DB Renegade Row","Chest-Supported DB Row","Meadows Row DB","DB Seal Row","Ring Row horizontal","TRX Row"],
              completo:["Barbell Row","Pendlay Row","T-Bar Row","Chest-Supported Row","Yates Row","Seal Row"] },
-    lunge: { limitado:["DB Box Step-up","DB Walking Lunge con carga","DB Front Rack Lunge","DB Bulgarian Split Squat","DB Reverse Lunge con pausa","DB Lateral Lunge"],
+    lunge: { limitado:["DB Box Step-up","DB Walking Lunge con carga","DB Front Rack Lunge","DB Bulgarian Split Squat","DB Reverse Lunge con pausa","DB Lateral Lunge","TRX Suspended Lunge"],
              completo:["Walking Lunge (barra)","Front Rack Step-up","Overhead Lunge","Zercher Step-up","Barbell Reverse Lunge","Front Rack Walking Lunge"] },
     olympic_main: { limitado:["DB Snatch","DB Hang Clean + Press","KB Snatch","DB Clean and Jerk (alternado)","KB Clean + Press","DB Snatch alternado"],
                     completo:["Snatch","Clean and Jerk","Power Snatch","Power Clean + Push Jerk","Squat Snatch","Squat Clean + Split Jerk"] },
@@ -4878,11 +4885,11 @@ function _buildSession(out, c){
 const MUSC_POOLS = {
   push: {
     primary:   { completo:["Barbell Bench Press","Incline Bench Press","Overhead Press","Close-Grip Bench Press","Pause Bench Press","Larsen Press"],
-                 limitado:["DB Bench Press","DB Incline Press","DB Shoulder Press","DB Floor Press","DB Squeeze Press","Single-Arm DB Press"] },
+                 limitado:["DB Bench Press","DB Incline Press","DB Shoulder Press","DB Floor Press","DB Squeeze Press","Single-Arm DB Press","TRX Chest Press"] },
     secondary: { completo:["Weighted Dip","Landmine Press","Push-up con lastre","Machine Chest Press","Seated DB Press","Incline DB Press"],
-                 limitado:["Push-up con lastre","DB Arnold Press","Pike Push-up","DB Z Press","Push-up déficit","DB Incline Fly-Press"] },
+                 limitado:["Push-up con lastre","DB Arnold Press","Pike Push-up","DB Z Press","Push-up déficit","DB Incline Fly-Press","Ring Push-up"] },
     isolation: { completo:["Cable Fly 3x15","Lateral Raise 3x15","Tricep Pushdown 3x12","Overhead Tricep Extension 3x12","Cable Crossover 3x15","Skull Crusher 3x12"],
-                 limitado:["DB Fly 3x15","DB Lateral Raise 3x15","DB Overhead Tricep Extension 3x12","DB Front Raise 3x12","Tricep Kickback 3x15","Diamond Push-up 3x12"] },
+                 limitado:["DB Fly 3x15","DB Lateral Raise 3x15","DB Overhead Tricep Extension 3x12","DB Front Raise 3x12","Tricep Kickback 3x15","Diamond Push-up 3x12","TRX Tricep Press 3x15"] },
   },
   pull: {
     primary:   { completo:["Barbell Row","Pendlay Row","Weighted Pull-up","T-Bar Row","Chest-Supported Row","Seal Row"],
@@ -4890,23 +4897,23 @@ const MUSC_POOLS = {
     secondary: { completo:["Lat Pulldown","Cable Row","Chin-up","Straight-Arm Pulldown","Machine Row","Inverted Row lastrado"],
                  limitado:["Ring Row horizontal","DB Pullover","Banded Lat Pulldown","Inverted Row","DB Renegade Row","Towel Row"] },
     isolation: { completo:["Barbell Curl 3x12","Face Pull 3x15","Rear Delt Fly 3x15","Cable Curl 3x12","Shrug 3x15","Hammer Curl 3x12"],
-                 limitado:["DB Curl 3x12","DB Rear Delt Fly 3x15","Banded Face Pull 3x15","DB Hammer Curl 3x12","DB Shrug 3x15","DB Concentration Curl 3x12"] },
+                 limitado:["DB Curl 3x12","DB Rear Delt Fly 3x15","Banded Face Pull 3x15","DB Hammer Curl 3x12","DB Shrug 3x15","DB Concentration Curl 3x12","TRX Face Pull 3x15"] },
   },
   legs: {
     primary:   { completo:["Back Squat","Front Squat","Hack Squat","Pause Back Squat","Box Squat","Safety Bar Squat"],
-                 limitado:["DB Goblet Squat","DB Bulgarian Split Squat","DB Front Rack Squat","DB Sumo Goblet Squat","DB Split Squat","KB Goblet Squat"] },
+                 limitado:["DB Goblet Squat","DB Bulgarian Split Squat","DB Front Rack Squat","DB Sumo Goblet Squat","DB Split Squat","KB Goblet Squat","TRX Pistol Squat asistido"] },
     secondary: { completo:["Leg Press","Walking Lunge (barra)","Bulgarian Split Squat (barra)","Front Rack Step-up","Hack Squat","Barbell Reverse Lunge"],
-                 limitado:["DB Walking Lunge","DB Step-up con carga","DB Reverse Lunge","DB Lateral Lunge","DB Cossack Squat","DB Curtsy Lunge"] },
+                 limitado:["DB Walking Lunge","DB Step-up con carga","DB Reverse Lunge","DB Lateral Lunge","DB Cossack Squat","DB Curtsy Lunge","TRX Suspended Lunge"] },
     isolation: { completo:["Leg Extension 3x15","Calf Raise 4x15","Adductor Machine 3x15","Sissy Squat 3x12","Standing Calf Raise 4x12","Leg Extension unilateral 3x12"],
-                 limitado:["DB Calf Raise 4x15","Wall Sit 3x45s","DB Step-down 3x12/pierna","Single-Leg Calf Raise 3x15","Sissy Squat asistido 3x10","Cossack Squat 3x10/lado"] },
+                 limitado:["DB Calf Raise 4x15","Wall Sit 3x45s","DB Step-down 3x12/pierna","Single-Leg Calf Raise 3x15","Sissy Squat asistido 3x10","Cossack Squat 3x10/lado","TRX Single-Leg Squat asistido 3x10/pierna"] },
   },
   posterior: {
     primary:   { completo:["Romanian Deadlift","Deadlift","Sumo Deadlift","Stiff-Legged Deadlift","Pause Deadlift","Snatch-Grip Deadlift"],
                  limitado:["DB RDL","Single-Leg DB RDL","KB Deadlift","DB Stiff-Leg Deadlift","DB Good Morning","Suitcase Deadlift DB"] },
     secondary: { completo:["Hip Thrust (barra)","Good Morning","Glute-Ham Raise","Reverse Hyper","Cable Pull-through","Back Extension lastrada"],
-                 limitado:["DB Hip Thrust","Glute Bridge a una pierna","Nordic Curl asistido","DB Good Morning","Banded Pull-through","Back Extension"] },
+                 limitado:["DB Hip Thrust","Glute Bridge a una pierna","Nordic Curl asistido","DB Good Morning","Banded Pull-through","Back Extension","TRX Hamstring Curl"] },
     isolation: { completo:["Leg Curl 3x15","Glute Kickback 3x15/lado","Back Extension 3x15","Seated Leg Curl 3x12","Cable Kickback 3x15","Frog Pump 3x20"],
-                 limitado:["Nordic Curl excéntrico 3x6","Glute Bridge 3x20","Banded Leg Curl 3x15","Single-Leg Glute Bridge 3x12/lado","Superman Hold 3x20s","Frog Pump 3x20"] },
+                 limitado:["Nordic Curl excéntrico 3x6","Glute Bridge 3x20","Banded Leg Curl 3x15","Single-Leg Glute Bridge 3x12/lado","Superman Hold 3x20s","Frog Pump 3x20","TRX Hip Press 3x12"] },
   },
 };
 
@@ -6728,6 +6735,7 @@ const CROSSFIT_FAMILIA_EQUIPAMIENTO = {
   'Ring Dip con pausa': 'anillas',
   'Ring Dip tempo lento': 'anillas',
   'Ring Muscle-up': 'anillas',
+  'Ring Push-up': 'anillas',
   'Ring Row': 'anillas',
   'Ring Row horizontal': 'anillas',
   'Ring Row lastrado': 'anillas',
@@ -6802,6 +6810,18 @@ const CROSSFIT_FAMILIA_EQUIPAMIENTO = {
   'Tricep Kickback 3x15': 'mancuerna',
   'Tricep Pushdown 3x12': 'cable_banda',
   'Triple Unders': 'cuerda_saltar',
+  // Fix (pedido: "agrega todos los movimientos que se pueden hacer con TRX
+  // y/o anillas") — primeras entradas con familia 'trx' propia (antes solo
+  // existía como equivalencia puntual de Ring Row, ver CROSSFIT_EQUIPO_EQUIVALENTE).
+  'TRX Chest Press': 'trx',
+  'TRX Face Pull 3x15': 'trx',
+  'TRX Hamstring Curl': 'trx',
+  'TRX Hip Press 3x12': 'trx',
+  'TRX Pistol Squat asistido': 'trx',
+  'TRX Row': 'trx',
+  'TRX Single-Leg Squat asistido 3x10/pierna': 'trx',
+  'TRX Suspended Lunge': 'trx',
+  'TRX Tricep Press 3x15': 'trx',
   'V-up': 'peso_corporal',
   'Walking Lunge': 'peso_corporal',
   'Walking Lunge (barra)': 'barra',
@@ -6867,9 +6887,15 @@ const CROSSFIT_EQUIPO_SIEMPRE_DISPONIBLE = new Set(['peso_corporal', 'sin_implem
 // Movimientos de una familia que ADEMÁS pueden hacerse con otro implemento
 // distinto al de su familia real — explícito por nombre (no por familia
 // completa) para no asumir equivalencias que no son seguras (ver comentario
-// de 'trx' arriba). Hoy solo cubre remo en TRX ≈ remo en anillas.
+// de 'trx' arriba). Remo y push-up en anillas se sostienen igual de bien
+// colgado de las correas de TRX — dip/muscle-up/L-sit/Skin the Cat NO entran
+// acá a propósito: esos sí necesitan el aro rígido de una anilla de verdad.
+// En el otro sentido, los movimientos asistidos nombrados "TRX ..." (sentadilla/
+// estocada/curl/press asistidos colgando de una correa) funcionan igual de
+// bien colgado de una anilla — por eso 'anillas' también destraba esos.
 const CROSSFIT_EQUIPO_EQUIVALENTE = {
-  trx: ['Ring Row','Ring Row horizontal','Ring Row lastrado','Ring Row vertical (pies elevados)','Ring Row ángulo fácil','Ring Row ángulo medio'],
+  trx: ['Ring Row','Ring Row horizontal','Ring Row lastrado','Ring Row vertical (pies elevados)','Ring Row ángulo fácil','Ring Row ángulo medio','Ring Push-up'],
+  anillas: ['TRX Chest Press','TRX Row','TRX Hamstring Curl','TRX Hip Press 3x12','TRX Pistol Squat asistido','TRX Single-Leg Squat asistido 3x10/pierna','TRX Suspended Lunge','TRX Tricep Press 3x15'],
 };
 
 // true si `name` puede usarse con el set de implementos elegido en modo "personalizado".
