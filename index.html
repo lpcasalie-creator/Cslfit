@@ -1067,6 +1067,36 @@
       </div>
     </div>
 
+    <!-- Fix (pedido: "Entrenamiento de Vacaciones") — visible para CUALQUIER
+         alumno, sin importar el plan (a diferencia de athleteProgCard/
+         athleteProgQuickLinks arriba, que dependen de isTrackingOnly). Un
+         alumno "Con programación" que genera esto reemplaza temporalmente
+         su programa asignado — el coach lo reactiva a mano después desde
+         Mis Alumnos, mismo mecanismo de "Asignar" que ya existe. -->
+    <div class="card" id="vacationProgCard" style="display:none;">
+      <h2>Entrenamiento de vacaciones</h2>
+      <p class="muted">¿Te vas de vacaciones y dejas de ir al box? Arma un ciclo corto con lo que tengas a mano — reemplaza tu programa mientras estás de viaje.</p>
+      <label>¿Cuántos días te vas?</label>
+      <input type="number" id="vacDays" min="2" max="30" value="14">
+      <label style="margin-top:8px;">Duración de sesión</label>
+      <select id="vacDuration">
+        <option value="30">30 min</option>
+        <option value="45">45 min</option>
+        <option value="60" selected>60 min</option>
+        <option value="90">90 min</option>
+      </select>
+      <label style="margin-top:8px;">Tu nivel</label>
+      <select id="vacLevel">
+        <option value="principiante">Principiante</option>
+        <option value="intermedio" selected>Intermedio</option>
+        <option value="avanzado">Avanzado</option>
+      </select>
+      <label style="margin-top:8px;">Implementos</label>
+      <div id="vacEquipmentPicker" style="margin:8px 0; padding:10px; background:#141414; border-radius:8px; border:1px solid var(--border);"></div>
+      <button class="btn" style="margin-top:8px;" onclick="generateVacationProgram(this)">Generar mi entrenamiento de vacaciones</button>
+      <div id="vacResult" style="margin-top:10px;"></div>
+    </div>
+
     <!-- Vista COACH: constructor completo -->
     <div id="coachProgSection" style="display:none;">
       <div class="card prog-coach-only">
@@ -2017,6 +2047,11 @@ function showView(id){
     document.getElementById('athleteProgCard').style.display = (isCoach || isTrackingOnly) ? 'none' : 'block';
     document.getElementById('athleteProgQuickLinks').style.display = (isCoach || isTrackingOnly) ? 'none' : 'block';
     document.getElementById('coachProgSection').style.display = (isCoach || isTrackingOnly) ? 'block' : 'none';
+    // Fix (pedido: "Entrenamiento de Vacaciones"): a diferencia de todo lo de
+    // arriba, esto aplica a CUALQUIER alumno sin importar su plan — por eso
+    // NO usa isTrackingOnly acá. El coach nunca la ve, no la necesita.
+    document.getElementById('vacationProgCard').style.display = (!isCoach && currentProfile && currentProfile.role==='athlete') ? 'block' : 'none';
+    if(!isCoach && currentProfile && currentProfile.role==='athlete') renderVacationEquipmentPicker();
     const soloCoachCards = document.querySelectorAll('.prog-coach-only');
     soloCoachCards.forEach(el => el.style.display = isCoach ? 'block' : 'none');
     document.getElementById('progGeneratorTitle').textContent = isCoach ? 'Generador automático' : 'Genera tu programa';
@@ -4540,6 +4575,12 @@ function _pickSafe(pool, wi, opts, patternKey, ti){
 // salió en otro día de la misma semana — corrige la repetición cruzada entre días.
 // Selección con memoria semanal, reutilizable por cualquier enfoque
 function _pickDedup(pool, wi, ti, opts, patternKey, dedup){
+  // Fix (pedido: "Entrenamiento de Vacaciones"): único punto de entrada
+  // compartido por Fuerza/Musculación/Gimnasia — filtrar acá (en vez de en
+  // cada uno de los ~15 call sites) cierra el hueco de Fase 23 para los 3 de
+  // una sola vez. _filtrarPoolPorEquipo es un no-op cuando opts.equipmentSet
+  // no existe (modo completo/limitado de siempre), cero riesgo de regresión ahí.
+  pool = _filtrarPoolPorEquipo(pool, opts);
   let mov = _pickSafe(pool, wi, opts, patternKey, ti);
   const used = (dedup !== false) ? opts._used : null;
   if(used){
@@ -6803,6 +6844,15 @@ const CROSSFIT_EQUIPMENT_CATEGORIES = [
   { id:'mancuerna', label:'Mancuernas' },
   { id:'kettlebell', label:'Kettlebells' },
   { id:'anillas', label:'Anillas' },
+  // Fix (pedido: "Entrenamiento de Vacaciones" — implementos de viaje): no
+  // existía ninguna categoría de TRX. La cobertura real del catálogo es
+  // chica (la mayoría de gimnasia con anillas necesita anillas de verdad,
+  // no una correa de suspensión), así que en vez de inventar equivalencias
+  // optimistas se agrega la categoría y se declara explícitamente, en
+  // CROSSFIT_EQUIPO_EQUIVALENTE más abajo, SOLO los pocos movimientos donde
+  // la correa de TRX es una alternativa real a las anillas (remo colgado,
+  // no dips/muscle-ups/holds estáticos).
+  { id:'trx', label:'TRX / banda de suspensión' },
   { id:'cable_banda', label:'Cable / banda' },
   { id:'maquina_cardio', label:'Máquinas de cardio (remo/bici/ski)' },
   { id:'maquina_musculacion', label:'Máquinas de musculación' },
@@ -6814,6 +6864,14 @@ const CROSSFIT_EQUIPMENT_CATEGORIES = [
 ];
 const CROSSFIT_EQUIPO_SIEMPRE_DISPONIBLE = new Set(['peso_corporal', 'sin_implemento']);
 
+// Movimientos de una familia que ADEMÁS pueden hacerse con otro implemento
+// distinto al de su familia real — explícito por nombre (no por familia
+// completa) para no asumir equivalencias que no son seguras (ver comentario
+// de 'trx' arriba). Hoy solo cubre remo en TRX ≈ remo en anillas.
+const CROSSFIT_EQUIPO_EQUIVALENTE = {
+  trx: ['Ring Row','Ring Row horizontal','Ring Row lastrado','Ring Row vertical (pies elevados)','Ring Row ángulo fácil','Ring Row ángulo medio'],
+};
+
 // true si `name` puede usarse con el set de implementos elegido en modo "personalizado".
 // opts.equipmentSet es un Set<string> de ids de CROSSFIT_EQUIPMENT_CATEGORIES, o null/
 // undefined cuando el coach usa "completo"/"limitado" (ese camino no toca esta función).
@@ -6821,7 +6879,21 @@ function _crossfitEquipoDisponible(name, opts){
   if(!opts.equipmentSet) return true;
   const fam = _crossfitFamiliaEquipo(name);
   if(CROSSFIT_EQUIPO_SIEMPRE_DISPONIBLE.has(fam)) return true;
-  return opts.equipmentSet.has(fam);
+  if(opts.equipmentSet.has(fam)) return true;
+  return Object.entries(CROSSFIT_EQUIPO_EQUIVALENTE).some(([eq, names]) => opts.equipmentSet.has(eq) && names.includes(name));
+}
+
+// Fix (pedido: "Entrenamiento de Vacaciones"): el filtro duro de arriba solo
+// se usaba dentro del motor propio de CrossFit (_crossfitPickMovement,
+// _crossfitSkillPoolAmplio) — Fuerza/Musculación/Gimnasia nunca llegaban a
+// filtrar por equipmentSet, solo indexaban el bucket completo/limitado
+// (ver _pickDedup). Mismo criterio de "nunca bloquear" que el resto del
+// generador (_pickAcc, etc.): si filtrar vacía el pool, se usa el pool
+// sin filtrar en vez de romper la generación.
+function _filtrarPoolPorEquipo(pool, opts){
+  if(!opts.equipmentSet) return pool;
+  const filtrado = pool.filter(name => _crossfitEquipoDisponible(name, opts));
+  return filtrado.length ? filtrado : pool;
 }
 
 // Fase 18 (Fix 3): familia DOMINANTE de una lista de nombres de movimientos — la
@@ -8672,6 +8744,65 @@ function renderEquipmentCustomPicker(){
 function _crossfitToggleEquipment(id, checked){
   if(checked) _crossfitCustomEquipment.add(id);
   else _crossfitCustomEquipment.delete(id);
+}
+
+/* ======= Entrenamiento de Vacaciones ======= */
+// Fix (pedido: "Entrenamiento de Vacaciones"): picker de implementos propio
+// (no comparte Set con _crossfitCustomEquipment, el del coach) y reducido a
+// lo típico de viaje — las otras 8 categorías del box (GHD, sled, máquinas,
+// etc.) no tienen sentido acá.
+let _vacationCustomEquipment = new Set();
+const VACATION_EQUIPMENT_CATEGORIES = [
+  { id:'mancuerna', label:'Mancuernas' },
+  { id:'kettlebell', label:'Kettlebell' },
+  { id:'cable_banda', label:'Banda elástica' },
+  { id:'trx', label:'TRX / banda de suspensión' },
+];
+function renderVacationEquipmentPicker(){
+  const wrap = document.getElementById('vacEquipmentPicker');
+  wrap.innerHTML = '<p class="muted" style="font-size:12px; margin-bottom:8px;">Marca lo que tengas a mano — peso corporal siempre está disponible, no hace falta marcarlo.</p>'
+    + VACATION_EQUIPMENT_CATEGORIES.map(c => `
+      <label style="display:flex; align-items:center; gap:8px; font-weight:normal; margin-top:6px;">
+        <input type="checkbox" data-vac-equip-id="${c.id}" style="width:auto; accent-color:var(--lime);"
+          ${_vacationCustomEquipment.has(c.id) ? 'checked' : ''}
+          onchange="_vacationToggleEquipment('${c.id}', this.checked)">
+        ${c.label}
+      </label>`).join('');
+}
+function _vacationToggleEquipment(id, checked){
+  if(checked) _vacationCustomEquipment.add(id);
+  else _vacationCustomEquipment.delete(id);
+}
+
+// Puentea los mismos campos ocultos del constructor del coach (#coachProgSection,
+// invisible para este alumno pero sigue existiendo en el DOM) y reutiliza
+// 100% el motor ya construido — autoGenerateProgram()/saveProgram()/
+// _selfAssignProgram() — en vez de duplicar la lógica de generación para
+// este formulario simplificado. dayOrder_${i} no existe en este flujo
+// (nunca se llamó renderDayOrderPickers): autoGenerateProgram ya cae con
+// gracia al orden por defecto cuando el select no está (ver ese código).
+async function generateVacationProgram(btn){
+  if(btn && btn.disabled) return;
+  const days = Math.max(2, parseInt(document.getElementById('vacDays').value) || 14);
+  const duration = document.getElementById('vacDuration').value;
+  const level = document.getElementById('vacLevel').value;
+  const textoOriginal = btn ? btn.textContent : null;
+  if(btn){ btn.disabled = true; btn.textContent = 'Generando...'; }
+  try{
+    document.getElementById('genFocus').value = 'general';
+    document.getElementById('genWeeks').value = Math.max(2, Math.ceil(days/7));
+    document.getElementById('genDays').value = '4';
+    document.getElementById('genEquipment').value = 'personalizado';
+    document.getElementById('genLevel').value = level;
+    document.getElementById('genDuration').value = duration;
+    _crossfitCustomEquipment = new Set(_vacationCustomEquipment);
+    autoGenerateProgram();
+    document.getElementById('progName').value = `Vacaciones - ${days} días - ${_todayDateStr()}`;
+    await saveProgram();
+    document.getElementById('vacResult').innerHTML = '<p class="muted">✓ Listo — ya quedó activo como tu programa mientras estás de vacaciones. Cuando vuelvas, pídele a tu coach que reactive tu programa normal.</p>';
+  } finally {
+    if(btn){ btn.disabled = false; btn.textContent = textoOriginal; }
+  }
 }
 
 function renderDayOrderPickers(){
