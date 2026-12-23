@@ -33,6 +33,7 @@ node tests/startup-performance.js
 node tests/generator-wod-variety.js
 node tests/crossfit-restriction-benchmarks.js
 node tests/hyrox-core-variety.js
+node tests/bar-analysis-pose.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -69,6 +70,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **generator-wod-variety.js** — auditoría de calidad del Generador Automático (enfoques Fuerza, Gimnasia y Musculación): el WOD de cierre se elegía de un pool chico (3-4 combos) con un índice que salía de un hash sin memoria de qué combo ya se usó esa semana — con varios días compartiendo el mismo dominio ('corto' es el más común), dos días distintos de la misma semana podían terminar con el WOD de cierre idéntico (confirmado por simulación: ~1 de cada 15 semanas). Cubre que, generando muchas semanas sin semana de test, ningún día de entrenamiento normal repite el WOD de cierre de otro día de la misma semana cuando el pool tiene alternativas reales.
 - **crossfit-restriction-benchmarks.js** — re-auditoría de calidad del Generador (CrossFit/HYROX): los clásicos/benchmarks de nombre fijo (Single/Triplet/"WOD de la casa" vía `_crossfitPickClasico`, y el benchmark real de cada bloque de 4 semanas vía `_crossfit17cElegirBenchmark`) y las líneas de preparación de Skills (`CROSSFIT_SKILL_PROGRESION`) nunca pasaban por la restricción de lesión del atleta, aunque Fuerza/Skills del mismo día sí se sustituían correctamente — confirmado por simulación de 578 combinaciones (930 apariciones reales de un movimiento baneado). Cubre, llamando directo a las 3 funciones involucradas con las 3 restricciones y un barrido amplio de semana/día/bloque, que ninguna devuelve contenido que choque con la restricción.
 - **hyrox-core-variety.js** — misma re-auditoría, en HYROX: el bloque de Fuerza de cada día (Carrera/Postas/Roxzone/Motor largo/Simulación) era un texto fijo ("Core: Plancha 3x40s · Dead Bug 3x10/lado") en todos los días y todas las semanas de cualquier programa, sin variar nunca — confirmado por simulación: 7.992 repeticiones en 28.884 días. Cubre que, generando varias semanas con varios días/semana, el Core varía y no repite entre días consecutivos de la misma semana.
+- **bar-analysis-pose.js** — pose-tracking automático del cuerpo en Análisis de Barra (V1: detección + mediciones + overlay en vivo, sin calificación por IA ni export a video — ver `/root/.claude/plans/vectorized-toasting-cupcake.md`). No prueba la detección real con MediaPipe (necesita descargar el modelo desde internet), sino lo determinístico: `_computePoseAngles`/`_poseFrameAngles` calculan bien el ángulo de rodilla, codo e inclinación de espalda a partir de una geometría de prueba armada a mano, y el overlay (`redrawBarCanvas` + `_nearestPoseFrame`) no rompe nada con `barPoseFrames` vacío (compatibilidad con un análisis guardado antes de este cambio).
 
 ## Por qué existe esta carpeta
 

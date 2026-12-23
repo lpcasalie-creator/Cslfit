@@ -1686,10 +1686,15 @@
            cuánto pesaba la barra. -->
       <label style="margin-top:8px;">Peso de la barra (kg) — opcional, para calcular potencia</label>
       <input type="number" id="barWeightKg" placeholder="Ej: 60" step="0.5" min="0">
+      <!-- Fix (pedido: pose-tracking automático del cuerpo, V1 sin IA/export).
+           Detecta hombro/codo/muñeca/cadera/rodilla/tobillo cuadro a cuadro
+           con MediaPipe (corre en el navegador) — la barra se sigue marcando
+           a mano arriba, esto es un dato en paralelo. -->
       <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
         <button class="btn small secondary" onclick="clearBarPoints()">Borrar puntos</button>
         <button class="btn small" onclick="calculateBarMetrics()">Calcular métricas</button>
         <button class="btn small secondary" onclick="exportBarCsv()">Exportar CSV</button>
+        <button class="btn small secondary" onclick="detectBarPoseAll(this)">Detectar pose automática</button>
       </div>
 
       <div id="barResults" style="margin-top:14px;"></div>
@@ -12059,6 +12064,12 @@ let barCalibPoints = [];
 let barCalibRatio = null; // cm por pixel
 let barPoints = []; // {t, x, y}
 let _lastBarMetrics = null;
+// Fix (pedido: pose-tracking automático del cuerpo, V1 sin IA/export). Dato
+// en paralelo a barPoints — la barra se sigue marcando a mano, esto es la
+// pose del cuerpo detectada automáticamente.
+let barPoseFrames = []; // {t, joints:{shoulder,elbow,wrist,hip,knee,ankle}}
+let _poseLandmarker = null;
+let _poseLoadFailed = false;
 
 function loadBarVideo(e){
   const file = e.target.files[0];
@@ -12078,10 +12089,15 @@ function loadBarVideo(e){
     barCanvasEl.height = barVideoEl.videoHeight;
     barCtx = barCanvasEl.getContext('2d');
     barCalibPoints = []; barPoints = []; barCalibRatio = null; _lastBarMetrics = null;
+    barPoseFrames = [];
     document.getElementById('barCalibStatus').textContent = 'Video listo — sin calibrar todavía.';
     document.getElementById('barResults').innerHTML = '';
     renderBarPointsList();
     redrawBarCanvas();
+    // El overlay de pose (si ya se detectó) se redibuja solo mientras el
+    // video avanza, sin que haga falta clicar nada — igual que lo verían
+    // reproduciendo en una app de VBT.
+    barVideoEl.ontimeupdate = () => redrawBarCanvas();
   };
   barVideoEl.onloadedmetadata = setupCanvas;
   barVideoEl.onloadeddata = setupCanvas;
@@ -12159,6 +12175,14 @@ function redrawBarCanvas(){
   barCtx.stroke();
   barCtx.fillStyle = '#ff4d4d';
   barPoints.forEach(p=>{ barCtx.beginPath(); barCtx.arc(p.x,p.y,6,0,Math.PI*2); barCtx.fill(); });
+  // Fix (pedido: pose-tracking automático del cuerpo, V1 sin IA/export):
+  // overlay en vivo del cuadro de pose más cercano al tiempo actual del
+  // video — no rompe nada cuando barPoseFrames está vacío (análisis
+  // guardados antes de este cambio, o cuando el coach no corrió la
+  // detección automática).
+  if(barVideoEl && barPoseFrames.length){
+    _drawPoseOverlay(_nearestPoseFrame(barVideoEl.currentTime)?.joints);
+  }
 }
 
 function renderBarPointsList(){
@@ -12170,6 +12194,164 @@ function renderBarPointsList(){
 }
 function removeBarPoint(i){ barPoints.splice(i,1); renderBarPointsList(); redrawBarCanvas(); }
 function clearBarPoints(){ barPoints=[]; renderBarPointsList(); redrawBarCanvas(); }
+
+/* ======= Pose-tracking automático del cuerpo (V1 sin IA/export) =======
+   Pedido: analizar video con IA detectando articulaciones cuadro a cuadro,
+   midiendo ángulos, calificando técnica y exportando un video con overlay.
+   De esas 4 partes, esta V1 cubre pose-tracking + mediciones + overlay en
+   vivo — calificar con IA (necesita backend + costo por uso) y exportar un
+   MP4 nuevo (necesita procesar video, no soportado en iPhone/Safari) quedan
+   fuera, confirmado con Luis. */
+
+// Ángulo en grados entre 2 vectores (coordenadas de píxel — el signo de Y no
+// afecta el resultado porque se aplica igual a ambos vectores).
+function _angleDeg(ax, ay, bx, by){
+  const dot = ax*bx + ay*by;
+  const m1 = Math.hypot(ax, ay), m2 = Math.hypot(bx, by);
+  if(!m1 || !m2) return null;
+  const cos = Math.max(-1, Math.min(1, dot/(m1*m2)));
+  return Math.acos(cos) * 180/Math.PI;
+}
+
+// Ángulos de un único cuadro de pose: rodilla (vértice rodilla, hacia cadera
+// y tobillo), codo (vértice codo, hacia hombro y muñeca), inclinación de
+// espalda (línea cadera→hombro respecto a la vertical).
+function _poseFrameAngles(joints){
+  if(!joints) return {};
+  const { shoulder, elbow, wrist, hip, knee, ankle } = joints;
+  const out = {};
+  if(hip && knee && ankle) out.knee = _angleDeg(hip.x-knee.x, hip.y-knee.y, ankle.x-knee.x, ankle.y-knee.y);
+  if(shoulder && elbow && wrist) out.elbow = _angleDeg(shoulder.x-elbow.x, shoulder.y-elbow.y, wrist.x-elbow.x, wrist.y-elbow.y);
+  if(hip && shoulder) out.backLean = _angleDeg(shoulder.x-hip.x, shoulder.y-hip.y, 0, -1);
+  return out;
+}
+
+// Mín/máx de cada ángulo sobre todo el clip detectado — mismo alcance que
+// _barComputeVelocities (todo el pase, no reps individuales).
+function _computePoseAngles(frames){
+  const agg = { knee: [], elbow: [], backLean: [] };
+  (frames||[]).forEach(f=>{
+    const a = _poseFrameAngles(f.joints);
+    if(a.knee!=null) agg.knee.push(a.knee);
+    if(a.elbow!=null) agg.elbow.push(a.elbow);
+    if(a.backLean!=null) agg.backLean.push(a.backLean);
+  });
+  const range = arr => arr.length ? { min: Math.min(...arr), max: Math.max(...arr) } : null;
+  return { knee: range(agg.knee), elbow: range(agg.elbow), backLean: range(agg.backLean) };
+}
+
+function _nearestPoseFrame(t){
+  if(!barPoseFrames.length) return null;
+  let best = barPoseFrames[0], bestDiff = Math.abs(barPoseFrames[0].t - t);
+  for(let i=1; i<barPoseFrames.length; i++){
+    const diff = Math.abs(barPoseFrames[i].t - t);
+    if(diff < bestDiff){ best = barPoseFrames[i]; bestDiff = diff; }
+  }
+  return best;
+}
+
+function _drawPoseOverlay(joints){
+  if(!joints || !barCtx) return;
+  const { shoulder, elbow, wrist, hip, knee, ankle } = joints;
+  const line = (a,b) => { if(a && b){ barCtx.beginPath(); barCtx.moveTo(a.x,a.y); barCtx.lineTo(b.x,b.y); barCtx.stroke(); } };
+  barCtx.strokeStyle = '#4da6ff'; barCtx.lineWidth = 3;
+  line(shoulder, elbow); line(elbow, wrist); line(shoulder, hip); line(hip, knee); line(knee, ankle);
+  barCtx.fillStyle = '#4da6ff';
+  [shoulder, elbow, wrist, hip, knee, ankle].forEach(p=>{ if(p){ barCtx.beginPath(); barCtx.arc(p.x,p.y,5,0,Math.PI*2); barCtx.fill(); } });
+  const angles = _poseFrameAngles(joints);
+  barCtx.font = '14px sans-serif'; barCtx.fillStyle = '#ffffff';
+  if(knee && angles.knee!=null) barCtx.fillText(`${angles.knee.toFixed(0)}°`, knee.x+8, knee.y);
+  if(elbow && angles.elbow!=null) barCtx.fillText(`${angles.elbow.toFixed(0)}°`, elbow.x+8, elbow.y);
+}
+
+// Índices del modelo de 33 puntos de MediaPipe Pose — solo el lado visible
+// en un video de perfil (side-view), se elige por cuadro según cuál lado
+// tiene mayor confianza (visibility) detectada.
+const POSE_LANDMARK_SIDES = {
+  left:  { shoulder:11, elbow:13, wrist:15, hip:23, knee:25, ankle:27 },
+  right: { shoulder:12, elbow:14, wrist:16, hip:24, knee:26, ankle:28 },
+};
+function _pickPoseSide(landmarks){
+  const avgVis = idxs => idxs.reduce((s,i)=> s + (landmarks[i]?.visibility ?? 0), 0) / idxs.length;
+  return avgVis(Object.values(POSE_LANDMARK_SIDES.left)) >= avgVis(Object.values(POSE_LANDMARK_SIDES.right)) ? 'left' : 'right';
+}
+function _landmarksToJoints(landmarks, width, height){
+  const idxs = POSE_LANDMARK_SIDES[_pickPoseSide(landmarks)];
+  const joints = {};
+  Object.keys(idxs).forEach(name=>{
+    const lm = landmarks[idxs[name]];
+    if(lm) joints[name] = { x: lm.x*width, y: lm.y*height };
+  });
+  return joints;
+}
+
+// Carga diferida (recién al tocar "Detectar pose automática", nunca al abrir
+// la app) de MediaPipe Tasks Vision — corre 100% en el navegador (WASM), sin
+// backend propio. Si la red no deja cargarlo (CDN bloqueado, navegador
+// viejo), el marcado manual de siempre sigue funcionando igual.
+async function _ensurePoseLandmarker(){
+  if(_poseLandmarker) return _poseLandmarker;
+  if(_poseLoadFailed) return null;
+  try{
+    const visionModule = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
+    const { FilesetResolver, PoseLandmarker } = visionModule;
+    const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    _poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task' },
+      runningMode: 'VIDEO',
+      numPoses: 1,
+    });
+    return _poseLandmarker;
+  } catch(err){
+    console.error('No se pudo cargar la detección automática de pose:', err);
+    _poseLoadFailed = true;
+    return null;
+  }
+}
+
+function _seekBarVideo(t){
+  return new Promise(resolve=>{
+    const onSeeked = () => { barVideoEl.removeEventListener('seeked', onSeeked); resolve(); };
+    barVideoEl.addEventListener('seeked', onSeeked);
+    barVideoEl.currentTime = t;
+  });
+}
+
+async function detectBarPoseAll(btn){
+  if(!barVideoEl || !barCtx){ toast('Primero carga un video.', 'info'); return; }
+  if(btn && btn.disabled) return;
+  const statusEl = document.getElementById('barCalibStatus');
+  const textoOriginal = btn ? btn.textContent : null;
+  if(btn){ btn.disabled = true; btn.textContent = 'Cargando...'; }
+  statusEl.textContent = 'Cargando detección automática...';
+  try{
+    const landmarker = await _ensurePoseLandmarker();
+    if(!landmarker){
+      toast('No se pudo cargar la detección automática — podés seguir marcando la barra manualmente como siempre.', 'error');
+      statusEl.textContent = 'Detección automática no disponible en este navegador.';
+      return;
+    }
+    barVideoEl.pause();
+    const fps = parseFloat(document.getElementById('barFps').value) || 30;
+    const duration = barVideoEl.duration || 0;
+    const totalFrames = Math.max(1, Math.round(duration * fps));
+    barPoseFrames = [];
+    for(let i=0; i<=totalFrames; i++){
+      const t = Math.min(duration, i/fps);
+      await _seekBarVideo(t);
+      const result = landmarker.detectForVideo(barVideoEl, Math.round(t*1000));
+      if(result.landmarks && result.landmarks[0]){
+        barPoseFrames.push({ t, joints: _landmarksToJoints(result.landmarks[0], barCanvasEl.width, barCanvasEl.height) });
+      }
+      if(btn) btn.textContent = `Cuadro ${i+1}/${totalFrames+1}...`;
+    }
+    statusEl.textContent = `✓ Pose detectada en ${barPoseFrames.length} de ${totalFrames+1} cuadros.`;
+    redrawBarCanvas();
+    toast('Detección automática lista.', 'success');
+  } finally {
+    if(btn){ btn.disabled = false; btn.textContent = textoOriginal; }
+  }
+}
 
 function drawSimpleLineChart(canvasId, values){
   const c = document.getElementById(canvasId);
@@ -12281,10 +12463,19 @@ function calculateBarMetrics(){
     ? `<p><b>Potencia pico:</b> <span style="color:var(--lime);">${_barPowerW(peakV, weightKg).toFixed(0)} W</span></p>
        <p><b>Potencia promedio:</b> ${_barPowerW(avgV, weightKg).toFixed(0)} W</p>`
     : '';
+  // Fix (pedido: pose-tracking automático del cuerpo, V1 sin IA/export): solo
+  // se muestra cuando el coach corrió "Detectar pose automática" — sin eso,
+  // el resultado queda exactamente igual que antes de este cambio.
+  const angles = barPoseFrames.length ? _computePoseAngles(barPoseFrames) : null;
+  const angleLine = (label, r) => r ? `<p><b>${label}:</b> ${r.min.toFixed(0)}° – ${r.max.toFixed(0)}°</p>` : '';
+  const poseLines = angles
+    ? angleLine('Rodilla', angles.knee) + angleLine('Codo', angles.elbow) + angleLine('Inclinación de espalda', angles.backLean)
+    : '';
   document.getElementById('barResults').innerHTML = `
     <p><b>Velocidad pico:</b> <span style="color:var(--lime);">${peakV.toFixed(2)} m/s</span></p>
     <p><b>Velocidad promedio:</b> ${avgV.toFixed(2)} m/s</p>
     ${powerLines}
+    ${poseLines}
     <canvas id="barVelChart" width="600" height="180" style="width:100%; max-width:600px; margin-top:8px;"></canvas>
   `;
   drawSimpleLineChart('barVelChart', velocities);
