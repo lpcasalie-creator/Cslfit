@@ -1050,6 +1050,14 @@
     <div class="card" id="athleteProgCard" style="display:none;">
       <h2>Mi programa</h2>
       <p class="muted" id="athleteProgCardDesc">Tu coach te asigna el programa directamente — aquí solo lo ves.</p>
+      <!-- Fix (pedido: "no perder la venta por falta de un botón a mano" —
+           ver upgradeCoachingCard en Ajustes, que ya hace esto mismo pero
+           escondido. Acá es el momento de mayor intención real: recién se
+           le cerró el Generador. Reutiliza requestFullCoaching tal cual. -->
+      <div id="athleteProgCardUpgrade" style="display:none; margin-top:10px;">
+        <button class="btn small" onclick="requestFullCoaching(this, 'athleteProgCardUpgradeMsg')">Pedir coaching completo</button>
+        <p id="athleteProgCardUpgradeMsg" style="font-size:12px; margin-top:8px;"></p>
+      </div>
       <div class="note" id="activeProgPreview" style="margin-top:10px;"></div>
     </div>
     <!-- Fix (auditoría de diseño: "pantalla corta, mucho espacio negro sin
@@ -2052,9 +2060,11 @@ function showView(id){
     document.getElementById('athleteProgCard').style.display = (isCoach || trialActive) ? 'none' : 'block';
     document.getElementById('athleteProgQuickLinks').style.display = (isCoach || trialActive) ? 'none' : 'block';
     document.getElementById('coachProgSection').style.display = (isCoach || trialActive) ? 'block' : 'none';
-    document.getElementById('athleteProgCardDesc').textContent = (isTrackingOnly && !trialActive)
+    const trialVencido = isTrackingOnly && !trialActive;
+    document.getElementById('athleteProgCardDesc').textContent = trialVencido
       ? "Tu semana de prueba del Generador automático terminó — pídele a tu coach que te pase a \"Con programación\", o seguí usando Entrenamiento de Vacaciones cuando te convenga."
       : 'Tu coach te asigna el programa directamente — aquí solo lo ves.';
+    document.getElementById('athleteProgCardUpgrade').style.display = trialVencido ? 'block' : 'none';
     // Fix (pedido: "Entrenamiento de Vacaciones"): a diferencia de todo lo de
     // arriba, esto aplica a CUALQUIER alumno sin importar su plan o su
     // trial — por eso NO usa isTrackingOnly/trialActive acá. El coach nunca
@@ -2559,7 +2569,9 @@ function renderHomeSessionCompact(){
   // prometer algo que ya no está disponible.
   if(!r && isTrackingOnly && !_generatorTrialActive(currentProfile)){
     card.style.display = 'block';
-    el.innerHTML = `<p class="muted">Tu semana de prueba del Generador terminó — pídele a tu coach que te pase a "Con programación", o usá Entrenamiento de Vacaciones.</p>`;
+    el.innerHTML = `<p class="muted">Tu semana de prueba del Generador terminó — pídele a tu coach que te pase a "Con programación", o usá Entrenamiento de Vacaciones.</p>
+      <button class="btn small" style="width:100%; margin-top:10px;" onclick="requestFullCoaching(this, 'homeSessionUpgradeMsg')">Pedir coaching completo</button>
+      <p id="homeSessionUpgradeMsg" style="font-size:12px; margin-top:8px;"></p>`;
     return;
   }
   if(!r && isTrackingOnly){
@@ -10169,7 +10181,9 @@ function renderActiveProgramCard(){
   if(!r && isTrackingOnly && !_generatorTrialActive(currentProfile)){
     card.style.display = 'block';
     document.getElementById('activeProgramBadge').textContent = '';
-    document.getElementById('activeProgramContent').innerHTML = `<p class="muted">Tu semana de prueba del Generador terminó — pídele a tu coach que te pase a "Con programación", o usá Entrenamiento de Vacaciones.</p>`;
+    document.getElementById('activeProgramContent').innerHTML = `<p class="muted">Tu semana de prueba del Generador terminó — pídele a tu coach que te pase a "Con programación", o usá Entrenamiento de Vacaciones.</p>
+      <button class="btn small secondary" style="width:100%; margin-top:10px;" onclick="requestFullCoaching(this, 'activeProgramUpgradeMsg')">Pedir coaching completo</button>
+      <p id="activeProgramUpgradeMsg" style="font-size:12px; margin-top:8px;"></p>`;
     return;
   }
   if(!r && isTrackingOnly){
@@ -13636,12 +13650,12 @@ async function sendMessage(btn){
 // Reutiliza el mismo insert que sendMessage() — es un mensaje más en el
 // mismo chat, no un flujo de venta aparte. El coach lo ve como cualquier
 // mensaje nuevo (badge de no leído ya existente), y responde ahí mismo.
-async function requestFullCoaching(btn){
+async function requestFullCoaching(btn, msgElId){
   if(btn.disabled) return;
   btn.disabled = true;
   const textoOriginal = btn.textContent;
   btn.textContent = 'Enviando...';
-  const msgEl = document.getElementById('upgradeCoachingMsg');
+  const msgEl = document.getElementById(msgElId || 'upgradeCoachingMsg');
   try{
     const body = 'Hola! Me gustaría pasar a coaching completo — ¿me contás cómo sería?';
     const { error } = await sb.from('messages').insert({ athlete_id: currentUser.id, sender_id: currentUser.id, body });

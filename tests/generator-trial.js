@@ -13,7 +13,10 @@
 // Vacaciones (sin cambios, sigue para cualquier plan siempre). Cubre:
 //
 // 1. Con el trial vencido: ve `athleteProgCard` (solo lectura) con el texto
-//    de "tu prueba terminó...", NO `coachProgSection`.
+//    de "tu prueba terminó...", NO `coachProgSection`, y un botón "Pedir
+//    coaching completo" que manda un mensaje real al chat del coach (mismo
+//    momento de mayor intención de compra — ver requestFullCoaching, antes
+//    solo vivía escondido en Ajustes).
 // 2. Con el trial activo: ve el Generador completo igual que siempre, y
 //    `progGeneratorDesc` menciona cuántos días quedan.
 // 3. Sin el campo seteado (columna de Supabase recién migrada, o
@@ -36,7 +39,10 @@ function buildMockFn(){
       limit(){ return api; }, gte(){ return api; }, lte(){ return api; },
       async single(){ return { data: null, error: { message: 'n/a' } }; },
       async maybeSingle(){ return { data: null, error: null }; },
-      async insert(row){ return { data: [{ id: 'mock-id', ...row }], error: null }; },
+      async insert(row){
+        if(table === 'messages') state.messages.push(row);
+        return { data: [{ id: 'mock-id', ...row }], error: null };
+      },
       update(row){
         if(table === 'profiles') state.profileUpdates.push(row);
         return api;
@@ -50,7 +56,7 @@ function buildMockFn(){
     };
     return api;
   }
-  const state = { profileUpdates: [], athletes: [] };
+  const state = { profileUpdates: [], athletes: [], messages: [] };
   return { mock: { from: (t) => chain(t, state) }, state };
 }
 
@@ -76,7 +82,9 @@ async function main(){
 
     // Caso 1: trial vencido.
     const case1 = await page.evaluate((vencido) => {
-      sb = window.__buildMock().mock;
+      const built = window.__buildMock();
+      sb = built.mock;
+      window.__builtForCase1 = built;
       currentUser = { id: 'athlete-1' };
       currentProfile = { role: 'athlete', plan: 'tracking', full_name: 'Ricardo', tracking_trial_ends_at: vencido };
       document.getElementById('authGate').style.display = 'none';
@@ -87,12 +95,26 @@ async function main(){
         coachProgSection: document.getElementById('coachProgSection').style.display,
         vacationProgCard: document.getElementById('vacationProgCard').style.display,
         desc: document.getElementById('athleteProgCardDesc').textContent,
+        upgradeVisible: document.getElementById('athleteProgCardUpgrade').style.display,
       };
     }, vencido);
     assert.strictEqual(case1.athleteProgCard, 'block', 'Con trial vencido debería ver "Mi programa" (solo lectura)');
     assert.strictEqual(case1.coachProgSection, 'none', 'Con trial vencido NO debería ver el Generador completo');
     assert.strictEqual(case1.vacationProgCard, 'block', 'Entrenamiento de Vacaciones debería seguir disponible con el trial vencido');
     assert.ok(/prueba.*termin/i.test(case1.desc), `El texto debería explicar que la prueba del Generador terminó, salió: "${case1.desc}"`);
+    assert.strictEqual(case1.upgradeVisible, 'block', 'Con trial vencido debería verse el botón "Pedir coaching completo" (momento de mayor intención)');
+
+    // El botón de arriba tiene que mandar realmente el mensaje al coach.
+    const case1b = await page.evaluate(() => {
+      document.querySelector('#athleteProgCardUpgrade button').click();
+      return new Promise(resolve => setTimeout(() => resolve({
+        messages: window.__builtForCase1.state.messages,
+        msgText: document.getElementById('athleteProgCardUpgradeMsg').textContent,
+      }), 50));
+    });
+    assert.strictEqual(case1b.messages.length, 1, 'El botón debería mandar un mensaje al chat del coach');
+    assert.ok(/coaching completo/i.test(case1b.messages[0].body), `El mensaje debería pedir coaching completo, salió: "${case1b.messages[0].body}"`);
+    assert.ok(/mensaje enviado/i.test(case1b.msgText), `Debería confirmar el envío, salió: "${case1b.msgText}"`);
 
     // Caso 2: trial activo — ve el Generador completo, con los días que quedan.
     const case2 = await page.evaluate((activo) => {
@@ -102,11 +124,13 @@ async function main(){
         athleteProgCard: document.getElementById('athleteProgCard').style.display,
         coachProgSection: document.getElementById('coachProgSection').style.display,
         desc: document.getElementById('progGeneratorDesc').textContent,
+        upgradeVisible: document.getElementById('athleteProgCardUpgrade').style.display,
       };
     }, activo);
     assert.strictEqual(case2.athleteProgCard, 'none', 'Con trial activo debería ver el Generador, no "Mi programa"');
     assert.strictEqual(case2.coachProgSection, 'block', 'Con trial activo debería ver el Generador completo');
     assert.ok(/3 día/.test(case2.desc), `El texto debería mencionar los 3 días que quedan, salió: "${case2.desc}"`);
+    assert.strictEqual(case2.upgradeVisible, 'none', 'Con trial activo NO debería verse el botón de upgrade (todavía tiene el Generador)');
 
     // Caso 3: campo nunca seteado (ej. columna recién migrada) — nunca
     // bloquea por accidente, se trata como trial activo.
