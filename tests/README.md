@@ -41,6 +41,7 @@ node tests/rm-scores-dedup.js
 node tests/athletes-trial-buttons.js
 node tests/push-notifications.js
 node tests/edit-scores-rm.js
+node tests/pr-share-card.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -85,6 +86,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **athletes-trial-buttons.js** — con el botón "+7 días de prueba del generador", la zona de configuración de cada alumno en Mis Alumnos llegó a 6-7 controles apretados en una fila. Las 2 acciones de prueba (general + generador) quedan detrás de un toggle "Prueba ▾", mismo patrón que "+ con detalle". Cubre que arrancan ocultas, que el toggle las muestra con el texto correcto según trial_ends_at, que un alumno "Con programación" no ve el botón del generador, y que tocar el toggle de nuevo las vuelve a ocultar.
 - **push-notifications.js** — notificaciones push reales (pedido: "llevar la experiencia del alumno al siguiente nivel"; hoy pago/inactividad/prueba/mensaje nuevo son solo tarjetas DENTRO de la app, invisibles si el alumno no la abre). Este test es solo de las 2 Netlify Functions nuevas (`notify-message.js`, `push-digest.js`), mockeando Supabase y reemplazando `utils/send-push.js` por un espía — nunca manda un push real. Cubre que si escribe el alumno se avisa a su coach (y viceversa), que un alumno sin coach vinculado no rompe nada, y que el resumen diario avisa pago/inactividad/prueba/prueba-del-generador cuando corresponde SIN repetir un aviso ya mandado hace menos de 7 días. La entrega real de un push (que llegue de verdad al celular) no se puede probar desde este sandbox — queda confirmada a mano por Luis una vez que cargue las claves VAPID y la Service Role Key en Netlify (ver el plan).
 - **edit-scores-rm.js** — hoy, si te equivocás al cargar un peso o un tiempo, no hay forma de corregirlo: hay que borrar el registro entero y volver a cargarlo de cero. Se agrega "✎ editar" en Mis Máximos (RM) y en Scores, mismo patrón que `toggleEditAthleteName`/`saveAthleteName` en Mis Alumnos. Cubre que el input de RM abre con el valor ya convertido a la unidad de preferencia (kg/lb) y lo reconvierte a kg canónico al guardar, que el input de Scores edita el texto libre tal cual (sin reinterpretarlo), y que "Cancelar" no manda ningún update a la base.
+- **pr-share-card.js** — contenido gratis para la marca CSL-Fit: al lograr un PR de verdad (mismo criterio que ya dispara el toast "¡Nuevo récord!"), se genera una tarjeta visual de marca (canvas 1080x1080, negro/lima, Barlow Condensed — ver skill `csl-fit-brand`) lista para compartir o descargar. Cubre que un PR real de RM o Scores abre la tarjeta con el movimiento y el resultado correctos, que un guardado que NO es récord no la abre, que "Cerrar" la oculta, que "Descargar imagen" genera una descarga real del canvas, y que "Compartir" usa el Web Share API nativo del navegador cuando soporta archivos, cayendo a la descarga si no.
 
 ## Por qué existe esta carpeta
 

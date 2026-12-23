@@ -420,6 +420,18 @@
   .scaling-guide-content .sg-item h3{ color:var(--white); font-size:16px; margin-bottom:6px; }
   .scaling-guide-content .sg-item ol{ margin:0 0 0 18px; font-size:13px; color:var(--gray); line-height:1.6; }
   .scaling-guide-content .sg-footer{ margin-top:20px; font-size:11px; color:var(--gray-dim); text-align:center; letter-spacing:0.5px; }
+
+  /* Tarjeta de PR para compartir (pedido: contenido gratis de marca cuando un
+     alumno logra un PR). Mismo patrón de overlay de pantalla completa que
+     scaling-guide-overlay — nada de modal flotante, no hay ese patrón en la app. */
+  .pr-share-overlay{
+    position:fixed; inset:0; z-index:500; background:var(--bg);
+    display:none; flex-direction:column; align-items:center; justify-content:center;
+    padding:18px; padding-top:calc(18px + env(safe-area-inset-top)); padding-bottom:calc(18px + env(safe-area-inset-bottom));
+    gap:14px;
+  }
+  #prShareCanvas{ width:min(320px, 80vw); height:min(320px, 80vw); border-radius:10px; box-shadow:0 0 0 1px var(--border); }
+  .pr-share-overlay .btn{ width:min(320px, 80vw); margin-top:0; }
   @media print{
     body *{ visibility:hidden; }
     .scaling-guide-overlay, .scaling-guide-overlay *{ visibility:visible; }
@@ -1824,6 +1836,16 @@
     <button class="btn danger" onclick="closeScalingGuide()">Cerrar</button>
   </div>
   <div id="scalingGuideContent" class="scaling-guide-content"></div>
+</div>
+
+<!-- Tarjeta de PR para compartir (pedido: "convertir un PR en contenido para
+     redes", con la marca CSL-Fit). Se abre justo cuando se detecta un nuevo
+     récord en saveScore/saveRM — ver _showPrShareCard(). -->
+<div id="prShareOverlay" class="pr-share-overlay" style="display:none;">
+  <canvas id="prShareCanvas" width="1080" height="1080"></canvas>
+  <button class="btn has-icon" id="prShareBtn" onclick="sharePrImage()"><svg class="btnicon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-3.8M8.6 13.5l6.8 3.8"/></svg>Compartir</button>
+  <button class="btn secondary" onclick="downloadPrImage()">Descargar imagen</button>
+  <button class="btn danger" onclick="closePrShareCard()">Cerrar</button>
 </div>
 
 <script>
@@ -3538,6 +3560,7 @@ async function saveRM(btn){
     if(prevRMs.length && lastRM > Math.max(...prevRMs)){
       toast(`🎉 ¡Nuevo récord personal en ${movement}!`, 'success');
       _postToCommunityFeed('rm', `${movement} 1RM — ${Number(lastRM).toFixed(1)} kg`);
+      _showPrShareCard(movement, fmtWeight(Number(lastRM)));
     }
     await renderRMHistory();
     await populateRMChartMovements();
@@ -13156,6 +13179,7 @@ async function saveScore(btn){
     if(_esNuevoPR(prevEntries, scoreType, result)){
       toast(`🎉 ¡Nuevo récord personal en ${name}!`, 'success');
       _postToCommunityFeed('score', `${name} — ${result}`);
+      _showPrShareCard(name, result);
     }
     await renderScores();
     await populateScoreChartMovements();
@@ -13182,6 +13206,114 @@ function _esNuevoPR(prevEntries, scoreType, nuevoResultStr){
   if(bestVal===null) return false;
   return scoreType==='time' ? nuevoVal<bestVal : nuevoVal>bestVal;
 }
+
+/* ---------------- Compartir un PR (contenido de marca CSL-Fit) ---------------- */
+// Pedido de Luis (mejoras chicas de experiencia del alumno + contenido
+// gratis para la marca): al lograr un PR de verdad (mismo criterio que ya
+// dispara el toast de "¡Nuevo récord!" en saveScore/saveRM), se genera una
+// tarjeta visual de marca lista para compartir/descargar. Formato cuadrado
+// 1080x1080 (estándar de Instagram). Paleta/tipografía: fondo negro
+// #0d0d0d, acento lima #CCFF00, Barlow Condensed — mismos valores que el
+// resto de la app (ver :root y el <link> de Google Fonts en <head>).
+function _wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight){
+  const words = text.split(' ');
+  let line = '';
+  const lines = [];
+  for(const word of words){
+    const test = line ? line + ' ' + word : word;
+    if(line && ctx.measureText(test).width > maxWidth){ lines.push(line); line = word; }
+    else line = test;
+  }
+  lines.push(line);
+  const startY = y - ((lines.length - 1) * lineHeight) / 2;
+  lines.forEach((l, i) => ctx.fillText(l, x, startY + i * lineHeight));
+}
+async function _drawPrShareCard(movement, resultText){
+  const canvas = document.getElementById('prShareCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  // Si la tipografía de marca todavía no cargó, esto cae a la fuente del
+  // sistema en vez de verse roto — pero intentamos que cargue primero.
+  try{ await Promise.all([
+    document.fonts.load('800 38px "Barlow Condensed"'),
+    document.fonts.load('700 64px "Barlow Condensed"'),
+    document.fonts.load('800 150px "Barlow Condensed"'),
+  ]); }catch(e){}
+
+  ctx.fillStyle = '#0d0d0d';
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+
+  ctx.fillStyle = '#CCFF00';
+  ctx.font = '800 38px "Barlow Condensed", sans-serif';
+  ctx.fillText('🏆 NUEVO RÉCORD PERSONAL', W/2, 160);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 64px "Barlow Condensed", sans-serif';
+  _wrapCanvasText(ctx, movement.toUpperCase(), W/2, 300, W - 160, 72);
+
+  ctx.fillStyle = '#CCFF00';
+  ctx.font = '800 150px "Barlow Condensed", sans-serif';
+  ctx.fillText(resultText, W/2, 560);
+
+  const nombre = (currentProfile && currentProfile.full_name) ? currentProfile.full_name : '';
+  if(nombre){
+    ctx.fillStyle = '#bbbbbb';
+    ctx.font = '500 34px "Barlow Condensed", sans-serif';
+    ctx.fillText(nombre, W/2, 650);
+  }
+
+  ctx.strokeStyle = '#CCFF00';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(W/2 - 100, H - 180);
+  ctx.lineTo(W/2 + 100, H - 180);
+  ctx.stroke();
+  ctx.fillStyle = '#CCFF00';
+  ctx.font = '800 48px "Barlow Condensed", sans-serif';
+  ctx.fillText('CSL-FIT', W/2, H - 110);
+  ctx.fillStyle = '#bbbbbb';
+  ctx.font = '500 28px "Barlow Condensed", sans-serif';
+  ctx.fillText('@luis_casali', W/2, H - 65);
+}
+function _showPrShareCard(movement, resultText){
+  _drawPrShareCard(movement, resultText);
+  document.getElementById('prShareOverlay').style.display = 'flex';
+}
+function closePrShareCard(){
+  document.getElementById('prShareOverlay').style.display = 'none';
+}
+function _prShareFileName(){
+  return `csl-fit-pr-${_todayDateStr()}.png`;
+}
+function downloadPrImage(){
+  const canvas = document.getElementById('prShareCanvas');
+  canvas.toBlob((blob) => {
+    if(!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = _prShareFileName();
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  }, 'image/png');
+}
+function sharePrImage(){
+  const canvas = document.getElementById('prShareCanvas');
+  canvas.toBlob(async (blob) => {
+    if(!blob) return;
+    const file = new File([blob], _prShareFileName(), { type: 'image/png' });
+    if(navigator.canShare && navigator.canShare({ files: [file] })){
+      try{
+        await navigator.share({ files: [file], title: 'Nuevo PR — CSL-Fit', text: '🏆 Nuevo récord personal con CSL-Fit' });
+        return;
+      }catch(e){
+        if(e && e.name === 'AbortError') return; // el usuario canceló el share nativo del navegador
+      }
+    }
+    downloadPrImage();
+  }, 'image/png');
+}
+
 function bestValue(entries, scoreType){
   // devuelve el índice del mejor score dentro de "entries" (mismo movimiento), o -1 si no aplica ranking
   if(scoreType==='rounds_reps') return -1;
