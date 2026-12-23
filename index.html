@@ -1049,7 +1049,7 @@
     <!-- Vista ALUMNO: solo lectura, el coach es quien asigna -->
     <div class="card" id="athleteProgCard" style="display:none;">
       <h2>Mi programa</h2>
-      <p class="muted">Tu coach te asigna el programa directamente — aquí solo lo ves.</p>
+      <p class="muted" id="athleteProgCardDesc">Tu coach te asigna el programa directamente — aquí solo lo ves.</p>
       <div class="note" id="activeProgPreview" style="margin-top:10px;"></div>
     </div>
     <!-- Fix (auditoría de diseño: "pantalla corta, mucho espacio negro sin
@@ -2044,24 +2044,38 @@ function showView(id){
     // programa" (pensado para compartir entre coaches). saveProgram() detecta
     // sola este caso y se auto-asigna el programa recién creado.
     const isTrackingOnly = currentProfile && currentProfile.role==='athlete' && currentProfile.plan!=='coached';
-    document.getElementById('athleteProgCard').style.display = (isCoach || isTrackingOnly) ? 'none' : 'block';
-    document.getElementById('athleteProgQuickLinks').style.display = (isCoach || isTrackingOnly) ? 'none' : 'block';
-    document.getElementById('coachProgSection').style.display = (isCoach || isTrackingOnly) ? 'block' : 'none';
+    // Fix (estrategia de venta: Generador completo = prueba gratis de 7 días
+    // para "Solo seguimiento", ver _generatorTrialActive): con el trial
+    // vencido, este plan pasa a comportarse como "Con programación" acá
+    // abajo — ve su programa de solo lectura, no el constructor completo.
+    const trialActive = isTrackingOnly && _generatorTrialActive(currentProfile);
+    document.getElementById('athleteProgCard').style.display = (isCoach || trialActive) ? 'none' : 'block';
+    document.getElementById('athleteProgQuickLinks').style.display = (isCoach || trialActive) ? 'none' : 'block';
+    document.getElementById('coachProgSection').style.display = (isCoach || trialActive) ? 'block' : 'none';
+    document.getElementById('athleteProgCardDesc').textContent = (isTrackingOnly && !trialActive)
+      ? "Tu semana de prueba del Generador automático terminó — pídele a tu coach que te pase a \"Con programación\", o seguí usando Entrenamiento de Vacaciones cuando te convenga."
+      : 'Tu coach te asigna el programa directamente — aquí solo lo ves.';
     // Fix (pedido: "Entrenamiento de Vacaciones"): a diferencia de todo lo de
-    // arriba, esto aplica a CUALQUIER alumno sin importar su plan — por eso
-    // NO usa isTrackingOnly acá. El coach nunca la ve, no la necesita.
+    // arriba, esto aplica a CUALQUIER alumno sin importar su plan o su
+    // trial — por eso NO usa isTrackingOnly/trialActive acá. El coach nunca
+    // la ve, no la necesita.
     document.getElementById('vacationProgCard').style.display = (!isCoach && currentProfile && currentProfile.role==='athlete') ? 'block' : 'none';
     if(!isCoach && currentProfile && currentProfile.role==='athlete') renderVacationEquipmentPicker();
     const soloCoachCards = document.querySelectorAll('.prog-coach-only');
     soloCoachCards.forEach(el => el.style.display = isCoach ? 'block' : 'none');
     document.getElementById('progGeneratorTitle').textContent = isCoach ? 'Generador automático' : 'Genera tu programa';
-    document.getElementById('progGeneratorDesc').textContent = isCoach
+    let progDesc = isCoach
       ? 'Arma un ciclo completo solo — movimientos rotan cada semana, progresión de carga/volumen real, y semana de test al final. Se carga en el constructor de abajo para que revises o ajustes antes de guardar.'
       : 'Arma tu propio ciclo de entrenamiento — movimientos rotan cada semana, progresión de carga/volumen real, y semana de test al final. Al guardar queda activo como tu programa automáticamente.';
+    if(trialActive && currentProfile.tracking_trial_ends_at){
+      const diasQuedan = daysUntil(currentProfile.tracking_trial_ends_at);
+      progDesc += ` Esto es tu prueba gratis del Generador completo — te queda${diasQuedan===1?'':'n'} ${diasQuedan} día${diasQuedan===1?'':'s'}.`;
+    }
+    document.getElementById('progGeneratorDesc').textContent = progDesc;
     document.getElementById('genLevelLabel').textContent = isCoach ? 'Nivel del alumno' : 'Tu nivel';
     document.getElementById('genPriorFeedbackLabel').textContent = isCoach ? '¿Cómo le fue al alumno en el ciclo anterior?' : '¿Cómo te fue en el ciclo anterior?';
     if(isCoach){ populateActiveProgSelect(); renderProgList(); renderDayOrderPickers(); }
-    else if(isTrackingOnly){ renderProgList(); renderDayOrderPickers(); }
+    else if(trialActive){ renderProgList(); renderDayOrderPickers(); }
     else { renderActiveProgPreview(); }
   }
   if(id==='athletes'){ renderAthletesList(); renderInviteCodesList(); renderRevenueSummary(); }
@@ -2539,6 +2553,15 @@ function renderHomeSessionCompact(){
   // alumno nuevo sin ningún aviso de que esa opción existe: ve un hueco en vez
   // de una invitación a crear su primer programa.
   const isTrackingOnly = currentProfile && currentProfile.role === 'athlete' && currentProfile.plan !== 'coached';
+  // Fix (estrategia de venta: Generador = prueba gratis de 7 días para este
+  // plan): con el trial vencido, el CTA de abajo llevaría a una vista que ya
+  // no la deja generar nada — mismo texto que athleteProgCardDesc en vez de
+  // prometer algo que ya no está disponible.
+  if(!r && isTrackingOnly && !_generatorTrialActive(currentProfile)){
+    card.style.display = 'block';
+    el.innerHTML = `<p class="muted">Tu semana de prueba del Generador terminó — pídele a tu coach que te pase a "Con programación", o usá Entrenamiento de Vacaciones.</p>`;
+    return;
+  }
   if(!r && isTrackingOnly){
     card.style.display = 'block';
     el.innerHTML = `<p class="muted">Todavía no tienes un programa — crea el tuyo personalizado en segundos.</p>
@@ -10018,6 +10041,20 @@ function daysUntil(dateStr){
   return Math.round((new Date(dateStr+'T00:00:00') - new Date(_todayDateStr()+'T00:00:00')) / 86400000);
 }
 
+// Fix (estrategia de venta: el Generador completo le regalaba casi todo el
+// valor de "Con programación" a "Solo seguimiento" sin incentivo de upgrade)
+// — el Generador pasa a ser una prueba gratis de 7 días para ese plan,
+// contada en `tracking_trial_ends_at` (campo propio, NO reutiliza
+// `trial_ends_at` — esa es una feature distinta, un recordatorio general que
+// a propósito nunca bloquea nada, ver startAthleteTrial). Si la columna
+// todavía no existe en Supabase (migración pendiente, avisado a Luis) el
+// campo simplemente no llega — "falta el campo" se trata igual que "trial
+// sin vencer", nunca bloquea por accidente a nadie.
+function _generatorTrialActive(profile){
+  if(!profile || !profile.tracking_trial_ends_at) return true;
+  return daysUntil(profile.tracking_trial_ends_at) >= 0;
+}
+
 async function loadTodayReadiness(){
   const { data } = await sb.from('readiness_checkins').select('*')
     .eq('user_id', currentUser.id).eq('checkin_date', _todayDateStr()).maybeSingle();
@@ -10126,6 +10163,15 @@ function renderActiveProgramCard(){
   // la tarjeta entera, dejando un hueco sin ninguna invitación a generar su
   // programa, a pesar de que WOD es una de las 5 pestañas principales).
   const isTrackingOnly = currentProfile && currentProfile.role === 'athlete' && currentProfile.plan !== 'coached';
+  // Fix (estrategia de venta: Generador = prueba gratis de 7 días para este
+  // plan): mismo criterio que renderHomeSessionCompact — con el trial
+  // vencido, no se promete un CTA que ya no lleva a nada generable.
+  if(!r && isTrackingOnly && !_generatorTrialActive(currentProfile)){
+    card.style.display = 'block';
+    document.getElementById('activeProgramBadge').textContent = '';
+    document.getElementById('activeProgramContent').innerHTML = `<p class="muted">Tu semana de prueba del Generador terminó — pídele a tu coach que te pase a "Con programación", o usá Entrenamiento de Vacaciones.</p>`;
+    return;
+  }
   if(!r && isTrackingOnly){
     card.style.display = 'block';
     document.getElementById('activeProgramBadge').textContent = '';
@@ -10395,7 +10441,21 @@ async function removeAthleteFromRoster(athleteId){
 }
 
 async function changeAthletePlan(athleteId, plan){
-  const { error } = await sb.from('profiles').update({ plan }).eq('id', athleteId).eq('coach_id', currentUser.id);
+  const payload = { plan };
+  // Fix (estrategia de venta: Generador = prueba gratis de 7 días para
+  // "Solo seguimiento", ver _generatorTrialActive). Arranca al toque acá
+  // (en vez de esperar a que el alumno recargue y dispare el mismo guard en
+  // onLoggedIn) para que Luis vea el estado correcto de una — una sola vez
+  // por alumno para siempre: si ya tenía el campo seteado de antes (ej. ya
+  // había sido "tracking"), no se lo pisa ni le regala un trial nuevo.
+  if(plan === 'tracking'){
+    const a = _coachAthletesCache.find(x => x.id === athleteId);
+    if(a && !a.tracking_trial_ends_at){
+      const end = new Date(); end.setDate(end.getDate() + 7);
+      payload.tracking_trial_ends_at = localDateStr(end);
+    }
+  }
+  const { error } = await sb.from('profiles').update(payload).eq('id', athleteId).eq('coach_id', currentUser.id);
   if(error){ toast('Error al cambiar el plan: '+error.message, 'error'); return; }
   await renderAthletesList();
 }
@@ -10419,6 +10479,25 @@ async function clearAthleteTrial(athleteId){
   const { error } = await sb.from('profiles').update({ trial_ends_at: null }).eq('id', athleteId).eq('coach_id', currentUser.id);
   if(error){ toast('Error: '+error.message, 'error'); return; }
   toast('Prueba terminada.', 'success');
+  await renderAthletesList();
+}
+
+// Fix (estrategia de venta: Generador = prueba gratis de 7 días para "Solo
+// seguimiento", ver _generatorTrialActive). Herramienta de venta/negociación
+// para un alumno puntual — a diferencia del arranque automático (una sola
+// vez, nunca se resuelve solo), esto SÍ lo puede estirar Luis todas las
+// veces que quiera. Suma 7 días desde la fecha de vencimiento actual si
+// todavía no venció (no "desperdicia" los días que le quedaban), o desde
+// hoy si ya venció o nunca empezó.
+async function extendTrackingTrial(athleteId){
+  const a = _coachAthletesCache.find(x => x.id === athleteId);
+  const base = (a && a.tracking_trial_ends_at && daysUntil(a.tracking_trial_ends_at) >= 0)
+    ? new Date(a.tracking_trial_ends_at+'T00:00:00') : new Date();
+  base.setDate(base.getDate() + 7);
+  const endStr = localDateStr(base);
+  const { error } = await sb.from('profiles').update({ tracking_trial_ends_at: endStr }).eq('id', athleteId).eq('coach_id', currentUser.id);
+  if(error){ toast('Error: '+error.message, 'error'); return; }
+  toast(`+7 días de prueba del generador — ahora termina el ${endStr}.`, 'success');
   await renderAthletesList();
 }
 
@@ -10803,6 +10882,17 @@ function _renderAthleteRows(list, map){
       else if(diffDays === 0){ trialInfo = 'Prueba: termina hoy'; trialColor = '#e8d16a'; }
       else { trialInfo = `Prueba vencida hace ${Math.abs(diffDays)}d`; trialColor = '#ff8c8c'; }
     }
+    // Fix (estrategia de venta: Generador = prueba gratis de 7 días para
+    // "Solo seguimiento") — línea de estado propia, label distinto a
+    // trialInfo de arriba (esa es otra prueba, la general de venta) para no
+    // confundir las dos en la misma fila.
+    let genTrialInfo = null, genTrialColor = null;
+    if(a.plan !== 'coached' && a.tracking_trial_ends_at){
+      const diffDaysGen = daysUntil(a.tracking_trial_ends_at);
+      if(diffDaysGen > 0){ genTrialInfo = `Prueba generador: termina en ${diffDaysGen}d`; genTrialColor = diffDaysGen<=2 ? '#e8d16a' : '#8fd694'; }
+      else if(diffDaysGen === 0){ genTrialInfo = 'Prueba generador: termina hoy'; genTrialColor = '#e8d16a'; }
+      else { genTrialInfo = `Prueba generador vencida hace ${Math.abs(diffDaysGen)}d`; genTrialColor = '#ff8c8c'; }
+    }
 
     return `<div style="padding:10px 0; border-bottom:1px solid var(--border);">
       <div class="athlete-row" style="border:none; padding:0;">
@@ -10820,6 +10910,7 @@ function _renderAthleteRows(list, map){
           <br><span style="font-size:12px; color:${paymentColor};">${paymentInfo}</span>
           <br><span style="font-size:12px; color:${activityColor};">${activityInfo}</span>
           ${trialInfo ? `<br><span style="font-size:12px; color:${trialColor};">${trialInfo}</span>` : ''}
+          ${genTrialInfo ? `<br><span style="font-size:12px; color:${genTrialColor};">${genTrialInfo}</span>` : ''}
           </div>
         </div>
         <span style="display:flex; gap:6px; flex-shrink:0; flex-wrap:wrap;">
@@ -10847,6 +10938,9 @@ function _renderAthleteRows(list, map){
         ${a.trial_ends_at
           ? `<button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="clearAthleteTrial('${a.id}')">Terminar prueba</button>`
           : `<button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="startAthleteTrial('${a.id}')">Iniciar prueba (7 días)</button>`}
+        ${a.plan !== 'coached'
+          ? `<button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="extendTrackingTrial('${a.id}')">+7 días de prueba del generador</button>`
+          : ''}
         <!-- Fix (pedido: "ver cómo puedo borrar alumnos"). Luis eligió que
              "borrar" signifique sacarlo de Mis Alumnos, NO borrar su cuenta
              ni su historial de entrenamiento (eso lo pide el propio alumno
@@ -13909,6 +14003,26 @@ async function onLoggedIn(user){
   currentUser = user;
   let { data: profile } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
   currentProfile = profile;
+  // Fix (estrategia de venta: Generador = prueba gratis de 7 días para
+  // "Solo seguimiento", ver _generatorTrialActive). Arranca sola acá la
+  // PRIMERA vez que se ve a este alumno como "tracking" sin el campo
+  // todavía seteado — cubre altas nuevas por invite code (el plan lo pone
+  // un trigger de Supabase, nunca pasa por changeAthletePlan) y a cualquier
+  // alumno que ya era "Solo seguimiento" de antes de este cambio (decisión
+  // explícita de Luis: arrancan su semana recién ahora, no quedan
+  // bloqueados de golpe sin aviso). Una sola vez para siempre — si ya tenía
+  // el campo seteado, no se lo pisa.
+  if(profile && profile.role === 'athlete' && profile.plan !== 'coached' && !profile.tracking_trial_ends_at){
+    const end = new Date(); end.setDate(end.getDate() + 7);
+    const endStr = localDateStr(end);
+    const { error: trialErr } = await sb.from('profiles').update({ tracking_trial_ends_at: endStr }).eq('id', user.id);
+    if(trialErr){
+      console.warn('No se pudo arrancar la prueba del Generador — ¿falta la columna? Ejecuta: ALTER TABLE profiles ADD COLUMN tracking_trial_ends_at date;', trialErr.message);
+    } else {
+      profile = { ...profile, tracking_trial_ends_at: endStr };
+      currentProfile = profile;
+    }
+  }
   currentWeightUnit = (profile && profile.weight_unit) || 'kg'; // Fase 18 (Fix 15)
   // Fix (calculadora de discos): esto NO pasa por setWeightUnit() (ese solo
   // corre al cambiar el selector a mano) — sin esto, alguien con preferencia

@@ -108,8 +108,14 @@ async function main(){
     }));
     console.log('Caso 2 (con sesión activa):', JSON.stringify(case2));
     assert.strictEqual(case2.fullNameEnMetadatos, 'Pedro Gómez', 'El nombre no viajó en options.data.full_name del signUp');
-    assert.strictEqual(case2.profileUpdates.length, 1, 'Con sesión activa, debería escribir profiles.full_name directo como red de respaldo');
-    assert.strictEqual(case2.profileUpdates[0].full_name, 'Pedro Gómez', 'El update directo no llevó el nombre correcto');
+    // 2 updates esperados: el nombre (red de respaldo de este test) y el
+    // arranque automático de la prueba gratis del Generador (el mock de
+    // profiles es plan:'tracking' sin tracking_trial_ends_at — ver
+    // _generatorTrialActive/onLoggedIn, no relacionado con el nombre).
+    assert.strictEqual(case2.profileUpdates.length, 2, 'Con sesión activa, debería escribir profiles.full_name directo como red de respaldo, más el arranque de la prueba del Generador');
+    const fullNameUpdate = case2.profileUpdates.find(u => 'full_name' in u);
+    assert.ok(fullNameUpdate, 'Debería haber un update con full_name');
+    assert.strictEqual(fullNameUpdate.full_name, 'Pedro Gómez', 'El update directo no llevó el nombre correcto');
 
     // Caso 3: validación de campo vacío — sin nombre, no debe ni intentar el signUp.
     await page.evaluate(() => { sb = window.__buildSignupMock(false); window.__calls.signUpArgs = null; });
