@@ -10529,6 +10529,11 @@ async function extendTrackingTrial(athleteId){
    (coach dueño de sus propias filas). "Marcar pagado hoy" sigue siendo de un
    clic (ver markPaidToday/bulkMarkPaidToday) — este formulario es solo para
    cuando el coach SÍ quiere dejar monto/método/nota. ---------------- */
+function toggleTrialButtons(athleteId){
+  const el = document.getElementById(`trialButtons_${athleteId}`);
+  if(!el) return;
+  el.style.display = el.style.display === 'none' ? 'flex' : 'none';
+}
 function togglePaymentDetailForm(athleteId){
   const el = document.getElementById(`paymentDetailForm_${athleteId}`);
   if(!el) return;
@@ -10957,12 +10962,13 @@ function _renderAthleteRows(list, map){
         <button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="markPaidToday('${a.id}')">Marcar pagado hoy</button>
         <button type="button" class="del" style="font-size:11px;" onclick="togglePaymentDetailForm('${a.id}')">+ con detalle</button>
         <button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="toggleAthletePaymentHistory('${a.id}')">Historial de pagos</button>
-        ${a.trial_ends_at
-          ? `<button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="clearAthleteTrial('${a.id}')">Terminar prueba</button>`
-          : `<button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="startAthleteTrial('${a.id}')">Iniciar prueba (7 días)</button>`}
-        ${a.plan !== 'coached'
-          ? `<button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="extendTrackingTrial('${a.id}')">+7 días de prueba del generador</button>`
-          : ''}
+        <!-- Fix (auditoría de diseño: "con el botón nuevo del generador, esta
+             zona ya tiene 6-7 controles apretados en una fila" — mismo
+             problema que ya se había resuelto separando esta zona del resto,
+             reapareciendo un nivel más abajo). Las 2 acciones de prueba
+             (general + generador) son las menos frecuentes de esta fila —
+             quedan detrás de un toggle, mismo patrón que "+ con detalle". -->
+        <button type="button" class="del" style="font-size:11px;" onclick="toggleTrialButtons('${a.id}')">Prueba ▾</button>
         <!-- Fix (pedido: "ver cómo puedo borrar alumnos"). Luis eligió que
              "borrar" signifique sacarlo de Mis Alumnos, NO borrar su cuenta
              ni su historial de entrenamiento (eso lo pide el propio alumno
@@ -10998,6 +11004,14 @@ function _renderAthleteRows(list, map){
         <button class="btn small" style="margin-top:8px;" onclick="savePaymentDetail('${a.id}', this)">Guardar pago</button>
       </div>
       <div id="paymentHistory_${a.id}" style="display:none; margin-top:10px;"></div>
+      <div id="trialButtons_${a.id}" style="display:none; margin-top:10px; gap:8px; flex-wrap:wrap;">
+        ${a.trial_ends_at
+          ? `<button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="clearAthleteTrial('${a.id}')">Terminar prueba</button>`
+          : `<button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="startAthleteTrial('${a.id}')">Iniciar prueba (7 días)</button>`}
+        ${a.plan !== 'coached'
+          ? `<button class="btn small secondary" style="font-size:11px; padding:6px 10px;" onclick="extendTrackingTrial('${a.id}')">+7 días de prueba del generador</button>`
+          : ''}
+      </div>
       <!-- Fix (rescate de la auditoría competitiva: "CoachPilot ofrece
            nutrición y nosotros no tenemos nada") — meta de macros que el
            coach le define al alumno. Nada de IA ni base de datos de
