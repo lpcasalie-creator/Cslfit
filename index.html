@@ -3562,7 +3562,7 @@ async function renderRMHistory(){
   // escapa al insertarlo en innerHTML (ver renderProgressHero, bar analysis,
   // toggleAthleteProgress) — este era el único punto que lo insertaba crudo.
   document.getElementById('rmHistory').innerHTML = _rmHistCache.length
-    ? _rmHistCache.map(h=>`<div class="score-item"><span>${escapeHtml(h.movement)} — <b>${fmtWeight(Number(h.rm))}</b> <span class="muted">(${new Date(h.created_at).toLocaleDateString('es-CL')})</span></span><button type="button" class="del" onclick="delRM('${h.id}')">Borrar</button></div>`).join('')
+    ? _rmHistCache.map(h=>`<div class="score-item" id="rmItemWrap_${h.id}"><span>${escapeHtml(h.movement)} — <b>${fmtWeight(Number(h.rm))}</b> <span class="muted">(${new Date(h.created_at).toLocaleDateString('es-CL')})</span></span><button type="button" class="del" style="font-size:10px; padding:2px 4px;" onclick="toggleEditRM('${h.id}')">✎ editar</button><button type="button" class="del" onclick="delRM('${h.id}')">Borrar</button></div>`).join('')
     : emptyStateHtml('Sin registros aún.');
 }
 async function delRM(id){
@@ -3573,6 +3573,44 @@ async function delRM(id){
   await populateRMChartMovements();
   await renderScores();
   await populateScoreChartMovements();
+}
+// Fix (pedido: "poder editar un resultado ya cargado" — hoy un typo obliga a
+// borrar y volver a cargar todo de cero). Mismo patrón que
+// toggleEditAthleteName/saveAthleteName en Mis Alumnos. El input muestra el
+// valor en la unidad de preferencia del atleta (kg/lb) — igual que el resto
+// del formulario de 1RM — y se reconvierte a kg canónico al guardar.
+function toggleEditRM(id){
+  const h = _rmHistCache.find(x=>x.id===id);
+  const wrap = document.getElementById(`rmItemWrap_${id}`);
+  if(!wrap || !h) return;
+  wrap.innerHTML = `
+    <span>${escapeHtml(h.movement)} — </span>
+    <input type="number" step="0.1" id="rmEditInput_${id}" value="${kgToWeightInputVal(h.rm)}" style="display:inline-block; width:80px; margin:0 4px; padding:4px 6px; font-size:13px;">
+    <span class="muted">${currentWeightUnit}</span>
+    <button type="button" class="btn small" style="padding:4px 8px; font-size:11px; margin-left:6px;" onclick="saveEditRM('${id}', this)">Guardar</button>
+    <button type="button" class="del" style="font-size:11px;" onclick="renderRMHistory()">Cancelar</button>`;
+  document.getElementById(`rmEditInput_${id}`).focus();
+}
+async function saveEditRM(id, btn){
+  const input = document.getElementById(`rmEditInput_${id}`);
+  const kg = weightInputToKg(input.value);
+  if(!kg || kg <= 0){ toast('Ingresa un peso válido.', 'error'); return; }
+  if(btn.disabled) return; // mismo criterio anti-doble-tap que el resto de la app
+  btn.disabled = true;
+  const textoOriginal = btn.textContent;
+  btn.textContent = 'Guardando...';
+  try{
+    const { error } = await sb.from('scores').update({ result: String(kg) }).eq('id', id);
+    if(error){ toast('Error al guardar: '+error.message, 'error'); return; }
+    toast('✓ Actualizado.', 'success');
+    await renderRMHistory();
+    await populateRMChartMovements();
+    await renderScores();
+    await populateScoreChartMovements();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = textoOriginal;
+  }
 }
 
 /* ---------------- % BS — Fase 2 (misma lógica que la tabla Excel CSL-Fit) ---------------- */
@@ -13185,7 +13223,7 @@ async function renderScores(){
     const verEnRM = s.score_type === 'load'
       ? `<button type="button" class="btn small secondary" style="padding:2px 8px; font-size:11px;" onclick="showView('rm')">Ver en Mis Máximos</button> `
       : '';
-    return `<div class="score-item"><span>${escapeHtml(s.name)}${catLabel[s.category]?` <span class="muted">(${catLabel[s.category]})</span>`:''} — <b>${escapeHtml(s.result)}</b> ${isPR?'🏆':''} <span class="muted">(${(s.created_at||'').slice(0,10)})</span></span>${verEnRM}<button type="button" class="del" onclick="delScore('${s.id}')">Borrar</button></div>`;
+    return `<div class="score-item" id="scoreItemWrap_${s.id}"><span>${escapeHtml(s.name)}${catLabel[s.category]?` <span class="muted">(${catLabel[s.category]})</span>`:''} — <b>${escapeHtml(s.result)}</b> ${isPR?'🏆':''} <span class="muted">(${(s.created_at||'').slice(0,10)})</span></span>${verEnRM}<button type="button" class="del" style="font-size:10px; padding:2px 4px;" onclick="toggleEditScore('${s.id}')">✎ editar</button><button type="button" class="del" onclick="delScore('${s.id}')">Borrar</button></div>`;
   }).join('');
 }
 async function delScore(id){
@@ -13194,6 +13232,41 @@ async function delScore(id){
   if(error){ toast('Error al borrar: '+error.message, 'error'); return; }
   await renderScores();
   await populateScoreChartMovements();
+}
+// Fix (pedido: "poder editar un resultado ya cargado" — hoy un typo obliga a
+// borrar y volver a cargar todo de cero). Mismo patrón que
+// toggleEditAthleteName/saveAthleteName en Mis Alumnos. "result" es texto
+// libre (tiempo, rounds+reps, carga) — se edita tal cual se guardó, sin
+// conversión de unidad (igual que saveScore, que tampoco convierte).
+function toggleEditScore(id){
+  const s = _scoresCache.find(x=>x.id===id);
+  const wrap = document.getElementById(`scoreItemWrap_${id}`);
+  if(!wrap || !s) return;
+  wrap.innerHTML = `
+    <span>${escapeHtml(s.name)} — </span>
+    <input type="text" id="scoreEditInput_${id}" value="${escapeHtml(s.result)}" style="display:inline-block; width:auto; max-width:140px; margin:0 4px; padding:4px 6px; font-size:13px;">
+    <button type="button" class="btn small" style="padding:4px 8px; font-size:11px; margin-left:6px;" onclick="saveEditScore('${id}', this)">Guardar</button>
+    <button type="button" class="del" style="font-size:11px;" onclick="renderScores()">Cancelar</button>`;
+  document.getElementById(`scoreEditInput_${id}`).focus();
+}
+async function saveEditScore(id, btn){
+  const input = document.getElementById(`scoreEditInput_${id}`);
+  const result = input.value.trim();
+  if(!result){ toast('Escribe un resultado.', 'error'); return; }
+  if(btn.disabled) return; // mismo criterio anti-doble-tap que el resto de la app
+  btn.disabled = true;
+  const textoOriginal = btn.textContent;
+  btn.textContent = 'Guardando...';
+  try{
+    const { error } = await sb.from('scores').update({ result }).eq('id', id);
+    if(error){ toast('Error al guardar: '+error.message, 'error'); return; }
+    toast('✓ Actualizado.', 'success');
+    await renderScores();
+    await populateScoreChartMovements();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = textoOriginal;
+  }
 }
 
 /* ---------------- HYROX ---------------- */
