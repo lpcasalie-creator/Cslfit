@@ -3060,8 +3060,13 @@ function drawRMChart(){
 }
 
 /* ---------------- Progreso Scores ---------------- */
+// Fix (pedido: "¿no hacen casi lo mismo RM y Scores?"): las cargas máximas
+// (score_type==='load') ya tienen su propio gráfico de Progreso en RM, con
+// el contexto de % que acá no existe — mostrarlas también acá era el mismo
+// dato en el mismo gráfico duplicado en dos pestañas. Quedan solo tiempo/
+// rounds_reps, que RM no cubre.
 function populateScoreChartMovements(){
-  const names = [...new Set(_scoresCache.map(s=>s.name))];
+  const names = [...new Set(_scoresCache.filter(s=>s.score_type!=='load').map(s=>s.name))];
   const sel = document.getElementById('scoreChartMovement');
   const prev = sel.value;
   // Mismo hallazgo que populateRMChartMovements(): "name" es texto libre.
@@ -3081,7 +3086,10 @@ function drawScoreChart(){
   // Ahora se descartan solo las entradas realmente sin tipo numérico, y el
   // tipo "oficial" (para el eje/resumen) se toma de la más reciente graficable
   // — mismo criterio que ya usa bestValue() para decidir el 🏆.
-  const graphable = filtered.filter(s=>s.score_type !== 'rounds_reps');
+  // Fix (dedup RM/Scores): las cargas de este mismo nombre ya se grafican en
+  // RM (ver populateScoreChartMovements) — si además quedó una entrada vieja
+  // de tipo 'load' mezclada bajo el mismo nombre, no vuelve a graficarse acá.
+  const graphable = filtered.filter(s=>s.score_type !== 'rounds_reps' && s.score_type !== 'load');
   if(!graphable.length){
     document.getElementById('scoreChartSummary').textContent = 'Este formato (rondas + reps) no se grafica automáticamente — revisa el historial abajo.';
     drawLineChart('scoreChart', [], {});
@@ -13143,7 +13151,15 @@ async function renderScores(){
   const catLabel = {girls:'Girls', hero:'Hero', custom:''};
   document.getElementById('scoreList').innerHTML = scores.map((s)=>{
     const isPR = prIds.has(s.id);
-    return `<div class="score-item"><span>${escapeHtml(s.name)}${catLabel[s.category]?` <span class="muted">(${catLabel[s.category]})</span>`:''} — <b>${escapeHtml(s.result)}</b> ${isPR?'🏆':''} <span class="muted">(${(s.created_at||'').slice(0,10)})</span></span><button type="button" class="del" onclick="delScore('${s.id}')">Borrar</button></div>`;
+    // Fix (pedido: "¿no hacen casi lo mismo RM y Scores?" — sí, para cargas
+    // máximas: mismo registro, mismo gráfico de Progreso en las dos pestañas.
+    // Se deduplicó el gráfico (ver populateScoreChartMovements), pero acá
+    // sigue entrando cualquier carga cargada directo desde Scores sin pasar
+    // por RM — este link conecta las dos vistas en vez de duplicar nada.
+    const verEnRM = s.score_type === 'load'
+      ? `<button type="button" class="btn small secondary" style="padding:2px 8px; font-size:11px;" onclick="showView('rm')">Ver en Mis Máximos</button> `
+      : '';
+    return `<div class="score-item"><span>${escapeHtml(s.name)}${catLabel[s.category]?` <span class="muted">(${catLabel[s.category]})</span>`:''} — <b>${escapeHtml(s.result)}</b> ${isPR?'🏆':''} <span class="muted">(${(s.created_at||'').slice(0,10)})</span></span>${verEnRM}<button type="button" class="del" onclick="delScore('${s.id}')">Borrar</button></div>`;
   }).join('');
 }
 async function delScore(id){
