@@ -1,3 +1,10 @@
 [build]
   functions = "netlify/functions"
   publish = "."
+
+# Notificaciones push: resumen diario de pago/inactividad/prueba (ver plan
+# vectorized-toasting-cupcake.md). 13:00 UTC ≈ 9-10am hora de Chile según
+# horario de verano — no es crítico que sea exacto, es un recordatorio
+# diario, no algo con hora puntual real.
+[functions."push-digest"]
+  schedule = "0 13 * * *"

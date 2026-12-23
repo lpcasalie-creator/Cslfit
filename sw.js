@@ -50,3 +50,34 @@ self.addEventListener('fetch', (event) => {
     caches.match(req).then((cached) => cached || fetch(req))
   );
 });
+
+// Fix (pedido: "llevar la experiencia del alumno al siguiente nivel" —
+// notificaciones push). El payload lo arma netlify/functions/_send-push.js
+// del lado del servidor — siempre {title, body, url}, nunca texto libre sin
+// forma (si por algo llega mal formado, se degrada a un aviso genérico en
+// vez de romper el listener).
+self.addEventListener('push', (event) => {
+  let data = { title: 'CSL Training', body: 'Tienes una novedad.', url: './index.html' };
+  try{ if(event.data) data = { ...data, ...event.data.json() }; }catch(e){}
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      data: { url: data.url },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || './index.html';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for(const client of clientList){
+        if('focus' in client) return client.focus();
+      }
+      if(self.clients.openWindow) return self.clients.openWindow(url);
+    })
+  );
+});

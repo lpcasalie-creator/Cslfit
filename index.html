@@ -681,6 +681,18 @@
       <button class="btn secondary" style="margin-top:10px;" onclick="setPassword()">Guardar contraseña</button>
       <p id="passwordMsg" style="font-size:12px; margin-top:8px;"></p>
     </div>
+    <!-- Fix (pedido: "llevar la experiencia del alumno al siguiente nivel"
+         — hoy los avisos de pago/inactividad/prueba/mensaje nuevo son solo
+         tarjetas DENTRO de la app: si el alumno no la abre, no se entera de
+         nada. Interruptor único (sin preferencias finas por tipo de aviso,
+         fuera de alcance de esta primera versión) — ver
+         enablePushNotifications/disablePushNotifications. -->
+    <div class="card" id="pushNotifCard" style="display:none;">
+      <h3>Notificaciones</h3>
+      <p class="muted" id="pushNotifDesc">Recibe un aviso en tu celular cuando tu coach te escriba, o cuando te quede poco de tu prueba o tu pago.</p>
+      <button class="btn secondary" style="margin-top:10px;" id="pushNotifBtn" onclick="togglePushNotifications(this)">Activar notificaciones</button>
+      <p id="pushNotifMsg" style="font-size:12px; margin-top:8px;"></p>
+    </div>
     <!-- Fix (auditoría producto/marketing: "no hay forma de pedir upgrade a
          coaching completo adentro de la app"). Solo visible para "solo
          seguimiento" (toggle en onLoggedIn). Manda un mensaje al coach por el
@@ -13670,11 +13682,26 @@ async function sendMessage(btn){
     const { error } = await sb.from('messages').insert({ athlete_id: athleteId, sender_id: currentUser.id, body });
     if(error){ toast('Error al enviar: '+error.message, 'error'); return; }
     input.value = '';
+    _notifyNewMessage(athleteId, currentUser.id, body);
     await renderMessageThread(athleteId);
   } finally {
     btn.disabled = false;
     btn.textContent = textoOriginal;
   }
+}
+// Fix (pedido: "llevar la experiencia del alumno al siguiente nivel" —
+// notificaciones push). Dispara el push del lado del servidor (función de
+// Netlify, nunca desde acá directo — necesita la Service Role Key, que
+// jamás puede viajar al cliente). Nunca bloquea el envío del mensaje: si
+// este fetch falla (sin internet un instante, función caída, etc.), el
+// mensaje ya se guardó en `messages` igual — solo se pierde el push de
+// este mensaje puntual, no el mensaje en sí.
+function _notifyNewMessage(athleteId, senderId, body){
+  fetch('/.netlify/functions/notify-message', {
+    method: 'POST',
+    headers: {'content-type':'application/json'},
+    body: JSON.stringify({ athleteId, senderId, body }),
+  }).catch(()=>{});
 }
 // Fix (auditoría producto/marketing: upgrade in-app para "solo seguimiento").
 // Reutiliza el mismo insert que sendMessage() — es un mensaje más en el
@@ -13927,7 +13954,7 @@ function signOut(){ sb.auth.signOut().then(()=>location.reload()); }
 /* ---------------- Mis datos: descargar / borrar (puntos bajos — negocio) ---------------- */
 // Mismas tablas personales que ya se leen/escriben en el resto de la app
 // (ver sb.from(...) en cada sección) — un solo lugar que las lista juntas.
-const _MY_DATA_TABLES = ['scores','body_entries','skills_entries','hyrox_results','wl_analysis','session_completions','readiness_checkins','checkins','wod_notes','pct_data','nutrition_logs'];
+const _MY_DATA_TABLES = ['scores','body_entries','skills_entries','hyrox_results','wl_analysis','session_completions','readiness_checkins','checkins','wod_notes','pct_data','nutrition_logs','push_subscriptions'];
 async function downloadMyData(btn){
   if(btn.disabled) return;
   btn.disabled = true;
@@ -14231,6 +14258,7 @@ async function onLoggedIn(user){
     scoreNameEl.dataset.typeAutofillBound = '1';
     scoreNameEl.addEventListener('blur', () => setTimeout(_autofillScoreTypeFromHistory, 160));
   }
+  _refreshPushNotifCardState();
   showView('home');
 }
 
@@ -14277,6 +14305,86 @@ if('serviceWorker' in navigator){
   window.addEventListener('load', ()=>{
     navigator.serviceWorker.register('./sw.js').catch(()=>{});
   });
+}
+
+/* ---------------- Notificaciones push ---------------- */
+// Fix (pedido: "llevar la experiencia del alumno al siguiente nivel" — ver
+// plan en vectorized-toasting-cupcake.md). Hoy pago/inactividad/prueba/
+// mensaje nuevo son solo tarjetas DENTRO de la app — si el alumno no la
+// abre, no se entera de nada. La clave pública VAPID no es secreta (viaja
+// al cliente a propósito — es la contraparte pública de la privada, que
+// SOLO vive como env var en Netlify, nunca acá). Luis tiene que reemplazar
+// este placeholder por la real una vez que genere el par (ver plan).
+const VAPID_PUBLIC_KEY = 'BNH2wWemwtfCLzk8iAmAuydQJTFWePIIKsh7Of0Uy58prWmcrZU0UIZxpIzdK0k3XVda3ADWB6wwFz_UYh6fac4';
+
+function _urlBase64ToUint8Array(base64String){
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  return Uint8Array.from([...rawData].map(c => c.charCodeAt(0)));
+}
+
+function _pushSupported(){
+  // Fix (Safari/iOS viejo, y cualquier navegador sin Push API): sin esto,
+  // tocar "Activar" tira un error de JS en vez de explicar que acá no se
+  // puede — Safari solo soporta push si la PWA está instalada (standalone),
+  // no mientras se navega adentro del navegador.
+  return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+async function _refreshPushNotifCardState(){
+  const card = document.getElementById('pushNotifCard');
+  if(!card || !currentUser) return;
+  if(!_pushSupported()){ card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  try{
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    const btn = document.getElementById('pushNotifBtn');
+    if(btn) btn.textContent = sub ? 'Desactivar notificaciones' : 'Activar notificaciones';
+  }catch(e){ card.style.display = 'none'; }
+}
+
+async function togglePushNotifications(btn){
+  if(btn.disabled) return;
+  btn.disabled = true;
+  const msgEl = document.getElementById('pushNotifMsg');
+  if(msgEl) msgEl.textContent = '';
+  try{
+    const reg = await navigator.serviceWorker.ready;
+    const existing = await reg.pushManager.getSubscription();
+    if(existing){
+      const endpoint = existing.endpoint;
+      await existing.unsubscribe();
+      await sb.from('push_subscriptions').delete().eq('endpoint', endpoint);
+      if(msgEl) msgEl.textContent = 'Notificaciones desactivadas.';
+    } else {
+      const permission = await Notification.requestPermission();
+      if(permission !== 'granted'){
+        if(msgEl) msgEl.textContent = 'No diste permiso en el navegador — podés activarlo de nuevo cuando quieras.';
+        return;
+      }
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: _urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+      });
+      const json = sub.toJSON();
+      const { error } = await sb.from('push_subscriptions').upsert({
+        user_id: currentUser.id, endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth,
+      }, { onConflict: 'endpoint' });
+      if(error){
+        toast('Error al activar: '+error.message, 'error');
+        await sub.unsubscribe();
+        return;
+      }
+      if(msgEl) msgEl.textContent = '✓ Notificaciones activadas.';
+    }
+  } catch(e){
+    if(msgEl) msgEl.textContent = 'No se pudo cambiar el estado: '+e.message;
+  } finally {
+    btn.disabled = false;
+    await _refreshPushNotifCardState();
+  }
 }
 
 // Fix (pedido: revisar "la apertura de la app, primera vista"). Sin esto,
