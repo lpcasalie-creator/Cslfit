@@ -172,6 +172,34 @@ async function main(){
     }));
     assert.strictEqual(caso5b, true, 'Sin Web Share API con archivos, sharePrImage() debería caer a downloadPrImage()');
 
+    // --- 6. Multi-coach: con _brandProfile seteado, la tarjeta usa la marca
+    // real del coach del alumno en vez de "CSL-FIT"/"@luis_casali" fijos ---
+    const caso6 = await page.evaluate(() => new Promise((resolve) => {
+      _brandProfile = { brand_name: 'Box Andes', brand_handle: '@boxandes', brand_color: '#00AEEF' };
+      const textosDibujados = [];
+      const estilosUsados = [];
+      const origFillText = CanvasRenderingContext2D.prototype.fillText;
+      const origFillStyleDescriptor = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'fillStyle');
+      CanvasRenderingContext2D.prototype.fillText = function(text, ...rest){
+        textosDibujados.push(text);
+        return origFillText.call(this, text, ...rest);
+      };
+      Object.defineProperty(CanvasRenderingContext2D.prototype, 'fillStyle', {
+        set(v){ estilosUsados.push(v); origFillStyleDescriptor.set.call(this, v); },
+        get(){ return origFillStyleDescriptor.get.call(this); },
+      });
+      _drawPrShareCard('Deadlift', '150.0 kg').then(() => {
+        CanvasRenderingContext2D.prototype.fillText = origFillText;
+        Object.defineProperty(CanvasRenderingContext2D.prototype, 'fillStyle', origFillStyleDescriptor);
+        _brandProfile = null;
+        resolve({ textosDibujados, estilosUsados });
+      });
+    }));
+    assert.ok(caso6.textosDibujados.includes('BOX ANDES'), `Debería dibujar el nombre de marca del coach ("BOX ANDES"), salió: ${JSON.stringify(caso6.textosDibujados)}`);
+    assert.ok(!caso6.textosDibujados.includes('CSL-FIT'), 'No debería dibujar "CSL-FIT" cuando hay una marca de coach distinta');
+    assert.ok(caso6.textosDibujados.includes('@boxandes'), 'Debería dibujar el @handle del coach en vez de "@luis_casali"');
+    assert.ok(caso6.estilosUsados.includes('#00AEEF'), 'Debería usar el brand_color del coach como acento en vez de "#CCFF00" fijo');
+
     assert.strictEqual(pageErrors.length, 0, `Errores de página:\n${pageErrors.join('\n')}`);
     console.log('OK — pr-share-card: un PR de verdad (RM o Scores) abre la tarjeta de marca para compartir/descargar, y respeta el Web Share API nativo cuando existe.');
   } finally {

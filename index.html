@@ -13232,6 +13232,13 @@ async function _drawPrShareCard(movement, resultText){
   const canvas = document.getElementById('prShareCanvas');
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
+  // Fix (multi-coach: la tarjeta quedó con "CSL-FIT"/"@luis_casali" fijos en
+  // vez de la marca real del coach del alumno) — mismos campos/fallbacks que
+  // applyBranding(), leyendo el _brandProfile ya resuelto por onLoggedIn().
+  const bp = _brandProfile;
+  const brandAccent = (bp && bp.brand_color) || '#CCFF00';
+  const brandName = ((bp && (bp.brand_name || bp.full_name)) || 'CSL-Fit').toUpperCase();
+  const brandHandle = (bp && bp.brand_handle) || '@luis_casali';
   // Si la tipografía de marca todavía no cargó, esto cae a la fuente del
   // sistema en vez de verse roto — pero intentamos que cargue primero.
   try{ await Promise.all([
@@ -13244,7 +13251,7 @@ async function _drawPrShareCard(movement, resultText){
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
 
-  ctx.fillStyle = '#CCFF00';
+  ctx.fillStyle = brandAccent;
   ctx.font = '800 38px "Barlow Condensed", sans-serif';
   ctx.fillText('🏆 NUEVO RÉCORD PERSONAL', W/2, 160);
 
@@ -13252,7 +13259,7 @@ async function _drawPrShareCard(movement, resultText){
   ctx.font = '700 64px "Barlow Condensed", sans-serif';
   _wrapCanvasText(ctx, movement.toUpperCase(), W/2, 300, W - 160, 72);
 
-  ctx.fillStyle = '#CCFF00';
+  ctx.fillStyle = brandAccent;
   ctx.font = '800 150px "Barlow Condensed", sans-serif';
   ctx.fillText(resultText, W/2, 560);
 
@@ -13263,18 +13270,18 @@ async function _drawPrShareCard(movement, resultText){
     ctx.fillText(nombre, W/2, 650);
   }
 
-  ctx.strokeStyle = '#CCFF00';
+  ctx.strokeStyle = brandAccent;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(W/2 - 100, H - 180);
   ctx.lineTo(W/2 + 100, H - 180);
   ctx.stroke();
-  ctx.fillStyle = '#CCFF00';
+  ctx.fillStyle = brandAccent;
   ctx.font = '800 48px "Barlow Condensed", sans-serif';
-  ctx.fillText('CSL-FIT', W/2, H - 110);
+  ctx.fillText(brandName, W/2, H - 110);
   ctx.fillStyle = '#bbbbbb';
   ctx.font = '500 28px "Barlow Condensed", sans-serif';
-  ctx.fillText('@luis_casali', W/2, H - 65);
+  ctx.fillText(brandHandle, W/2, H - 65);
 }
 function _showPrShareCard(movement, resultText){
   _drawPrShareCard(movement, resultText);
@@ -14033,6 +14040,11 @@ const SUPABASE_KEY = 'sb_publishable_gQ4HJ7s4G-NkLRROIL6qiQ_ef8Lc4LR';
 let sb = null;
 let currentUser = null;
 let currentProfile = null;
+// Perfil de marca ya resuelto por onLoggedIn() (el propio si es coach, el de
+// su coach si es alumno vinculado, null si no aplica) — cacheado acá para que
+// funciones que corren DESPUÉS del login (ej. _drawPrShareCard) no tengan que
+// volver a resolverlo. Ver applyBranding()/el bloque que arma brandProfile.
+let _brandProfile = null;
 
 // Fix (chequeo de rendimiento): el script de supabase-js ahora carga con
 // `defer` (ver el <script> en <head>) para no bloquear el primer pintado de
@@ -14272,6 +14284,7 @@ async function saveBranding(){
   msg.style.color = '#8fd694';
   msg.textContent = '✓ Marca actualizada.';
   currentProfile = {...currentProfile, ...payload};
+  _brandProfile = currentProfile; // coach editando su propia marca — ver onLoggedIn
   applyBranding(currentProfile);
 }
 
@@ -14424,6 +14437,7 @@ async function onLoggedIn(user){
       if(coachProfile) brandProfile = coachProfile;
     }
   }
+  _brandProfile = brandProfile;
   applyBranding(brandProfile);
 
   document.getElementById('brandSettingsCard').style.display = (profile && profile.role === 'coach') ? 'block' : 'none';
