@@ -421,17 +421,19 @@
   .scaling-guide-content .sg-item ol{ margin:0 0 0 18px; font-size:13px; color:var(--gray); line-height:1.6; }
   .scaling-guide-content .sg-footer{ margin-top:20px; font-size:11px; color:var(--gray-dim); text-align:center; letter-spacing:0.5px; }
 
-  /* Tarjeta de PR para compartir (pedido: contenido gratis de marca cuando un
-     alumno logra un PR). Mismo patrón de overlay de pantalla completa que
-     scaling-guide-overlay — nada de modal flotante, no hay ese patrón en la app. */
-  .pr-share-overlay{
+  /* Overlay genérico de pantalla completa centrado (antes solo lo usaba la
+     tarjeta de compartir un PR, de ahí el nombre original — ahora también
+     lo usa la pantalla de estado de cuenta de un coach/multi-coach). Mismo
+     patrón que scaling-guide-overlay (pantalla completa), pero centrado en
+     vez de scrolleable — nada de modal flotante, no hay ese patrón en la app. */
+  .fullscreen-overlay{
     position:fixed; inset:0; z-index:500; background:var(--bg);
     display:none; flex-direction:column; align-items:center; justify-content:center;
     padding:18px; padding-top:calc(18px + env(safe-area-inset-top)); padding-bottom:calc(18px + env(safe-area-inset-bottom));
     gap:14px;
   }
   #prShareCanvas{ width:min(320px, 80vw); height:min(320px, 80vw); border-radius:10px; box-shadow:0 0 0 1px var(--border); }
-  .pr-share-overlay .btn{ width:min(320px, 80vw); margin-top:0; }
+  .fullscreen-overlay .btn{ width:min(320px, 80vw); margin-top:0; }
   @media print{
     body *{ visibility:hidden; }
     .scaling-guide-overlay, .scaling-guide-overlay *{ visibility:visible; }
@@ -749,6 +751,15 @@
       <input type="color" id="brandColor" value="#CCFF00" style="height:44px; padding:4px;">
       <button class="btn secondary" style="margin-top:10px;" onclick="saveBranding()">Guardar marca</button>
       <p id="brandSaveMsg" style="font-size:12px; margin-top:8px;"></p>
+    </div>
+
+    <!-- Multi-coach: estado de la suscripción (solo coaches en prueba/activos
+         — 'none', el estado de un coach de antes de esta feature, no paga
+         nada y no ve esta tarjeta). Ver _renderCoachBillingCard(). -->
+    <div class="card" id="coachBillingCard" style="display:none;">
+      <h3>Mi suscripción</h3>
+      <p class="muted" id="coachBillingDesc"></p>
+      <button class="btn secondary" style="margin-top:10px;" id="coachBillingBtn"></button>
     </div>
   </section>
 
@@ -1851,11 +1862,38 @@
 <!-- Tarjeta de PR para compartir (pedido: "convertir un PR en contenido para
      redes", con la marca CSL-Fit). Se abre justo cuando se detecta un nuevo
      récord en saveScore/saveRM — ver _showPrShareCard(). -->
-<div id="prShareOverlay" class="pr-share-overlay" style="display:none;">
+<div id="prShareOverlay" class="fullscreen-overlay" style="display:none;">
   <canvas id="prShareCanvas" width="1080" height="1080"></canvas>
   <button class="btn has-icon" id="prShareBtn" onclick="sharePrImage()"><svg class="btnicon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-3.8M8.6 13.5l6.8 3.8"/></svg>Compartir</button>
   <button class="btn secondary" onclick="downloadPrImage()">Descargar imagen</button>
   <button class="btn danger" onclick="closePrShareCard()">Cerrar</button>
+</div>
+
+<!-- Multi-coach: pantalla de estado de cuenta — bloquea el resto de la app
+     mientras currentProfile.billing_status (un coach) no sea 'trialing' ni
+     'active'. Chequeado en onLoggedIn() → _applyBillingGate(). -->
+<div id="billingGateOverlay" class="fullscreen-overlay" style="display:none;">
+  <div style="max-width:360px; text-align:center;">
+    <h2 id="billingGateTitle" style="color:var(--lime);"></h2>
+    <p id="billingGateMsg" class="muted" style="margin:14px 0;"></p>
+    <div id="billingGateActions"></div>
+  </div>
+</div>
+
+<!-- Multi-coach: elegir tramo + moneda y pagar con Stripe Checkout. Se abre
+     desde billingGateOverlay (prueba vencida/cancelada) o desde Ajustes
+     (un coach activo que quiere ver sus opciones). -->
+<div id="billingUpgradeOverlay" class="fullscreen-overlay" style="display:none;">
+  <div style="max-width:360px; width:100%; text-align:center;">
+    <h2 style="color:var(--lime);">Elegí tu plan</h2>
+    <label for="billingUpgradeCurrency">Moneda</label>
+    <select id="billingUpgradeCurrency" onchange="renderBillingUpgradeTiers()">
+      <option value="usd">Dólares (USD)</option>
+      <option value="clp">Pesos chilenos (CLP)</option>
+    </select>
+    <div id="billingUpgradeList" style="margin-top:14px; text-align:left;"></div>
+    <button class="btn danger" style="margin-top:14px;" onclick="closeBillingUpgradeOverlay()">Cerrar</button>
+  </div>
 </div>
 
 <script>
@@ -14332,10 +14370,132 @@ async function saveBranding(){
   applyBranding(currentProfile);
 }
 
+/* ---------------- Multi-coach: cobro por suscripción (Stripe) ---------------- */
+// Precios de referencia acordados con Luis (ver plan) — tramos por cantidad
+// de alumnos, en USD y CLP equivalente. billing-tier-check.js (servidor)
+// recalcula el tramo real según alumnos activos; esto es solo para mostrar
+// las opciones al momento de suscribirse/cambiar de plan.
+const COACH_BILLING_TIERS = [
+  { id: '0_5',    label: '0–5 alumnos',   usd: 15, clp: 15000 },
+  { id: '6_15',   label: '6–15 alumnos',  usd: 29, clp: 29000 },
+  { id: '16_30',  label: '16–30 alumnos', usd: 49, clp: 49000 },
+  { id: '31_plus',label: '31+ alumnos',   usd: 79, clp: 79000 },
+];
+
+// Estados de billing_status (coach) que bloquean el uso normal de la app —
+// 'none' (coach de antes de esta feature, sin cobro) y 'trialing'/'active'
+// pasan derecho. Devuelve true si quedó bloqueado (para que onLoggedIn no
+// siga armando el resto de la pantalla normal).
+function _applyBillingGate(profile){
+  const overlay = document.getElementById('billingGateOverlay');
+  const blockingStates = ['pending_approval', 'trial_expired', 'past_due', 'canceled'];
+  const gated = profile && profile.role === 'coach' && blockingStates.includes(profile.billing_status);
+  if(!gated){ if(overlay) overlay.style.display = 'none'; return false; }
+
+  const title = document.getElementById('billingGateTitle');
+  const msg = document.getElementById('billingGateMsg');
+  const actions = document.getElementById('billingGateActions');
+
+  if(profile.billing_status === 'pending_approval'){
+    title.textContent = 'Tu cuenta está en revisión';
+    msg.textContent = 'Gracias por sumarte a CSL. Te avisamos apenas aprobemos tu cuenta — no debería demorar mucho.';
+    actions.innerHTML = '';
+  } else if(profile.billing_status === 'trial_expired'){
+    title.textContent = 'Tu prueba gratis terminó';
+    msg.textContent = 'Elegí un plan para seguir usando CSL con tus alumnos.';
+    actions.innerHTML = '<button class="btn" onclick="openBillingUpgradeOverlay()">Ver planes</button>';
+  } else if(profile.billing_status === 'past_due'){
+    title.textContent = 'Hay un problema con tu pago';
+    msg.textContent = 'Tu último cobro no se pudo procesar. Actualizá tu método de pago para seguir usando CSL.';
+    actions.innerHTML = '<button class="btn" onclick="openBillingPortal()">Actualizar método de pago</button>';
+  } else if(profile.billing_status === 'canceled'){
+    title.textContent = 'Tu suscripción fue cancelada';
+    msg.textContent = 'Si querés seguir usando CSL con tus alumnos, elegí un plan para reactivarla.';
+    actions.innerHTML = '<button class="btn" onclick="openBillingUpgradeOverlay()">Reactivar</button>';
+  }
+  overlay.style.display = 'flex';
+  return true;
+}
+
+function renderBillingUpgradeTiers(){
+  const currency = document.getElementById('billingUpgradeCurrency').value || 'usd';
+  document.getElementById('billingUpgradeList').innerHTML = COACH_BILLING_TIERS.map(t => `
+    <div class="score-item"><span><b>${t.label}</b><br><span class="muted">${currency === 'usd' ? 'US$' + t.usd : '$' + t.clp.toLocaleString('es-CL') + ' CLP'}/mes</span></span>
+      <button type="button" class="btn small" onclick="startCoachCheckout('${t.id}', '${currency}', this)">Suscribirme</button></div>
+  `).join('');
+}
+function openBillingUpgradeOverlay(){
+  renderBillingUpgradeTiers();
+  document.getElementById('billingUpgradeOverlay').style.display = 'flex';
+}
+function closeBillingUpgradeOverlay(){
+  document.getElementById('billingUpgradeOverlay').style.display = 'none';
+}
+async function startCoachCheckout(tier, currency, btn){
+  if(btn.disabled) return;
+  btn.disabled = true;
+  const textoOriginal = btn.textContent;
+  btn.textContent = 'Un momento...';
+  try{
+    const res = await fetch('/.netlify/functions/create-checkout-session', {
+      method: 'POST', headers: {'content-type':'application/json'},
+      body: JSON.stringify({ coachId: currentUser.id, tier, currency }),
+    });
+    const json = await res.json();
+    if(!res.ok || !json.url){ toast('Error al iniciar el pago: '+(json.error||'intentá de nuevo'), 'error'); return; }
+    window.location.href = json.url;
+  }catch(e){
+    toast('Error al iniciar el pago: '+e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = textoOriginal;
+  }
+}
+function _renderCoachBillingCard(profile){
+  const card = document.getElementById('coachBillingCard');
+  if(!profile || profile.role !== 'coach' || !['trialing', 'active'].includes(profile.billing_status)){
+    if(card) card.style.display = 'none';
+    return;
+  }
+  card.style.display = 'block';
+  const desc = document.getElementById('coachBillingDesc');
+  const btn = document.getElementById('coachBillingBtn');
+  if(profile.billing_status === 'trialing'){
+    const fecha = profile.coach_trial_ends_at ? new Date(profile.coach_trial_ends_at+'T00:00:00').toLocaleDateString('es-CL') : '';
+    desc.textContent = `Estás en tu prueba gratis${fecha ? ' — termina el '+fecha : ''}.`;
+    btn.textContent = 'Ver planes';
+    btn.onclick = openBillingUpgradeOverlay;
+  } else {
+    const tierInfo = COACH_BILLING_TIERS.find(t => t.id === profile.billing_tier);
+    desc.textContent = `Tu plan: ${(tierInfo && tierInfo.label) || profile.billing_tier || ''}${profile.billing_currency ? ' ('+profile.billing_currency.toUpperCase()+')' : ''}.`;
+    btn.textContent = 'Gestionar mi suscripción';
+    btn.onclick = openBillingPortal;
+  }
+}
+async function openBillingPortal(){
+  try{
+    const res = await fetch('/.netlify/functions/create-portal-session', {
+      method: 'POST', headers: {'content-type':'application/json'},
+      body: JSON.stringify({ coachId: currentUser.id }),
+    });
+    const json = await res.json();
+    if(!res.ok || !json.url){ toast('Error al abrir el portal de pago: '+(json.error||'intentá de nuevo'), 'error'); return; }
+    window.location.href = json.url;
+  }catch(e){
+    toast('Error al abrir el portal de pago: '+e.message, 'error');
+  }
+}
+
 async function onLoggedIn(user){
   currentUser = user;
   let { data: profile } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
   currentProfile = profile;
+  // Multi-coach: si este coach está en revisión, con la prueba vencida o con
+  // un problema de pago, no arma el resto de la app — muestra la pantalla de
+  // estado y corta acá. Chequeo bien al principio, antes de cualquier otra
+  // tarjeta/estado que dependa de datos del coach.
+  document.getElementById('authGate').style.display = 'none';
+  if(_applyBillingGate(profile)){ return; }
   // Fix (estrategia de venta: Generador = prueba gratis de 7 días para
   // "Solo seguimiento", ver _generatorTrialActive). Arranca sola acá la
   // PRIMERA vez que se ve a este alumno como "tracking" sin el campo
@@ -14365,12 +14525,12 @@ async function onLoggedIn(user){
   _renderBarWeightOptions();
   renderHomeGreeting();
 
-  document.getElementById('authGate').style.display = 'none';
   document.getElementById('appRoot').style.display = 'block';
   document.getElementById('coachTabBtn').style.display = (profile && profile.role === 'coach') ? 'block' : 'none';
   document.getElementById('rankingTabBtn').style.display = (profile && profile.role === 'coach') ? 'block' : 'none';
   const roleWrap = document.getElementById('inviteRoleWrap');
   if(roleWrap) roleWrap.style.display = (profile && profile.is_super_admin) ? 'block' : 'none';
+  _renderCoachBillingCard(profile);
   const isTrackingOnly = profile && profile.role === 'athlete' && profile.plan !== 'coached';
   // Fix (puntos bajos — producto): un plan "solo seguimiento" antes no tenía
   // NINGUNA forma de conseguir un programa estructurado — el Generador
