@@ -8,3 +8,10 @@
 # diario, no algo con hora puntual real.
 [functions."push-digest"]
   schedule = "0 13 * * *"
+
+# Multi-coach: recalcula el tramo de cada coach (según alumnos activos) y
+# vence la prueba de 14 días que ya pasó su fecha sin suscripción — ver
+# billing-tier-check.js. Hora distinta a push-digest para no competir por
+# los mismos límites de ejecución.
+[functions."billing-tier-check"]
+  schedule = "0 14 * * *"
