@@ -498,6 +498,12 @@
       <p style="text-align:center; margin-top:14px; font-size:13px;">
         ¿Nunca entraste? Necesitas un código de tu coach. <button type="button" class="link-inline" onclick="showSignupForm()">Regístrate aquí</button>
       </p>
+      <!-- Multi-coach: alta de coach SIN código de invitación (ver plan). A
+           propósito discreto, abajo de todo — el flujo normal para un
+           alumno sigue siendo el código de su coach. -->
+      <p style="text-align:center; margin-top:8px; font-size:12px;">
+        <button type="button" class="link-inline" onclick="showCoachSignupForm()">¿Sos coach y querés usar CSL con tus alumnos?</button>
+      </p>
     </div>
 
     <div id="authSignup" class="card" style="display:none;">
@@ -520,6 +526,30 @@
         Si tu coach activó confirmación de email, revisa tu correo después de registrarte.
       </p>
       <p id="signupMsg" style="font-size:12px; margin-top:8px; text-align:center;"></p>
+      <p style="text-align:center; margin-top:14px; font-size:13px;">
+        <button type="button" class="link-inline" onclick="showLoginForm()">Volver a entrar</button>
+      </p>
+    </div>
+
+    <!-- Multi-coach: alta de coach SIN código de invitación (ver plan). Mismo
+         patrón que authSignup, pero sin campo de código — ver
+         signUpAsCoach(). Queda en revisión (billingGateOverlay) hasta que un
+         super admin lo aprueba en Mis Alumnos. -->
+    <div id="authCoachSignup" class="card" style="display:none;">
+      <h2 style="font-size:19px; color:var(--lime); margin-bottom:10px;">Date de alta como coach</h2>
+      <label>Tu nombre</label>
+      <input type="text" id="coachSignupName" placeholder="Nombre y apellido">
+      <label>Nombre de tu box/marca (opcional)</label>
+      <input type="text" id="coachSignupBrand" placeholder="Ej: Box Ñuñoa">
+      <label>Tu email</label>
+      <input type="email" id="coachSignupEmail" placeholder="tu@email.com">
+      <label>Crea tu contraseña</label>
+      <input type="password" id="coachSignupPassword" placeholder="Mín. 6 caracteres">
+      <button class="btn" onclick="signUpAsCoach()">Crear cuenta</button>
+      <p style="font-size:11px; color:var(--gray-dim); margin-top:10px; text-align:center;">
+        Tu cuenta queda en revisión — te avisamos apenas esté aprobada.
+      </p>
+      <p id="coachSignupMsg" style="font-size:12px; margin-top:8px; text-align:center;"></p>
       <p style="text-align:center; margin-top:14px; font-size:13px;">
         <button type="button" class="link-inline" onclick="showLoginForm()">Volver a entrar</button>
       </p>
@@ -14165,8 +14195,13 @@ function showSignupForm(){
   document.getElementById('authStep1').style.display = 'none';
   document.getElementById('authSignup').style.display = 'block';
 }
+function showCoachSignupForm(){
+  document.getElementById('authStep1').style.display = 'none';
+  document.getElementById('authCoachSignup').style.display = 'block';
+}
 function showLoginForm(){
   document.getElementById('authSignup').style.display = 'none';
+  document.getElementById('authCoachSignup').style.display = 'none';
   document.getElementById('authStep1').style.display = 'block';
 }
 
@@ -14187,13 +14222,14 @@ async function signUpWithCode(){
   if(codeError || !isValid){ msg.style.color='#ff8c8c'; msg.textContent = 'Código inválido o ya usado.'; return; }
 
   msg.textContent = 'Creando tu cuenta...';
-  // El código viaja en los metadatos del signup (no solo se valida acá en el
-  // cliente) para que un trigger en Supabase pueda rechazar el alta a nivel de
-  // base de datos si no viene un código válido — la validación de arriba es
-  // para dar feedback rápido al usuario, no la barrera de seguridad real.
-  // full_name viaja en el mismo bag de metadatos, mismo criterio — si el
-  // trigger que arma la fila de profiles ya lee invite_code de ahí, es el
-  // lugar más consistente para que también lea el nombre.
+  // Corrección (multi-coach, confirmado con el SQL real del trigger): el
+  // código y el nombre viajan también en los metadatos del signup (quedan
+  // visibles en el dashboard de Supabase, útil para debuggear altas que
+  // fallan), pero la barrera de seguridad real NO es un trigger — el
+  // trigger (handle_new_user) solo inserta (id, email), no lee nada de
+  // metadata. Lo que de verdad impide reusar un código es
+  // consume_invite_code() más abajo, que solo puede marcarlo usado una vez
+  // (where used_by is null).
   const { data, error } = await sb.auth.signUp({ email, password, options: { data: { invite_code: code, full_name: name } } });
   if(error){ msg.style.color='#ff8c8c'; msg.textContent = 'Error: ' + error.message; return; }
 
@@ -14221,6 +14257,47 @@ async function signUpWithCode(){
   } else {
     msg.style.color = '#8fd694';
     msg.textContent = '✓ Cuenta creada. Revisa tu correo para confirmar antes de entrar.';
+  }
+}
+
+// Multi-coach: alta de coach SIN código de invitación — mismo patrón que
+// signUpWithCode(), pero en vez de validate_invite_code/consume_invite_code
+// llama a request_coach_signup (misma idea: un RPC que recibe el id del
+// usuario recién creado como parámetro, porque en signUp() con confirmación
+// de email activada todavía no hay sesión real con la que autenticar esa
+// llamada). Deja billing_status:'pending_approval' — ver
+// renderPendingCoachesList()/approveCoach() y _applyBillingGate().
+async function signUpAsCoach(){
+  const name = document.getElementById('coachSignupName').value.trim();
+  const brandName = document.getElementById('coachSignupBrand').value.trim();
+  const email = document.getElementById('coachSignupEmail').value.trim();
+  const password = document.getElementById('coachSignupPassword').value;
+  const msg = document.getElementById('coachSignupMsg');
+  msg.style.color = '#ff8c8c';
+
+  if(!name || !email || !password){ msg.textContent = 'Completa todos los campos obligatorios.'; return; }
+  if(password.length < 6){ msg.textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
+
+  msg.style.color = '#bbbbbb';
+  msg.textContent = 'Creando tu cuenta...';
+  const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: name, wants_role: 'coach' } } });
+  if(error){ msg.style.color='#ff8c8c'; msg.textContent = 'Error: ' + error.message; return; }
+
+  let setupFailed = false;
+  if(data.user){
+    const { data: ok, error: setupError } = await sb.rpc('request_coach_signup', { p_user: data.user.id, p_full_name: name, p_brand_name: brandName || null });
+    if(setupError || !ok){ setupFailed = true; console.error('request_coach_signup failed', setupError); }
+  }
+
+  if(data.session){
+    if(setupFailed) toast('Tu cuenta se creó, pero hubo un problema al activarla como coach. Contáctanos.', 'error');
+    onLoggedIn(data.session.user);
+  } else if(setupFailed){
+    msg.style.color = '#ff8c8c';
+    msg.textContent = '✓ Cuenta creada, pero hubo un problema al activarla como coach — contáctanos. Revisa tu correo para confirmar antes de entrar.';
+  } else {
+    msg.style.color = '#8fd694';
+    msg.textContent = '✓ Cuenta creada. Revisa tu correo para confirmar — después de entrar, tu cuenta queda pendiente de aprobación.';
   }
 }
 

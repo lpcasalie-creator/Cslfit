@@ -45,6 +45,7 @@ node tests/pr-share-card.js
 node tests/coach-approval.js
 node tests/coach-billing-gate.js
 node tests/coach-billing-functions.js
+node tests/coach-signup.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -93,6 +94,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **coach-approval.js** — primera pieza de multi-coach (cobro por suscripción, ver plan): al sumar el alta de coach sin código de invitación, Luis pidió control manual sobre quién entra. Cubre que la tarjeta "Coaches pendientes de aprobación" queda oculta para quien no es super admin, que lista a los coaches con `billing_status:'pending_approval'` para quien sí lo es, y que "Aprobar" pone `billing_status:'trialing'` + `coach_trial_ends_at` a hoy+14 días.
 - **coach-billing-gate.js** — segunda pieza de multi-coach: la pantalla de estado de cuenta de un coach (`billingGateOverlay`) bloquea la app solo en `pending_approval`/`trial_expired`/`past_due`/`canceled` (nunca a un alumno, nunca a un coach `none`/`trialing`/`active`), con el mensaje y botón correctos para cada caso; la tarjeta "Mi suscripción" en Ajustes muestra los días de prueba o el tramo contratado; y elegir un plan en el selector de tramos llama a `create-checkout-session` y redirige a la URL de Stripe Checkout que devuelva.
 - **coach-billing-functions.js** — lógica de servidor de las 4 Netlify Functions de Stripe (mockeando Supabase y el SDK de Stripe, nunca pegándole de verdad a ninguno de los dos): `create-checkout-session.js` crea/reusa el customer de Stripe y arma la Checkout Session del tramo correcto; `create-portal-session.js` devuelve la URL del Customer Portal; `stripe-webhook.js` rechaza firmas inválidas y sincroniza `billing_status` en cada evento (`checkout.session.completed`, `customer.subscription.updated/deleted`, `invoice.payment_failed`); `billing-tier-check.js` (scheduled) vence la prueba de 14 días cuando corresponde y mueve a un coach activo al tramo de Stripe que le toca según su cantidad de alumnos.
+- **coach-signup.js** — última pieza de multi-coach: el alta de coach sin código de invitación (`signUpAsCoach`, mismo patrón que `signUpWithCode` pero llamando al RPC nuevo `request_coach_signup`). Cubre que llama al RPC con los datos correctos haya o no sesión activa todavía, que con sesión activa cae directo en la pantalla de "cuenta en revisión", que valida los campos obligatorios, y que avisa con un error si el RPC falla (nunca finge éxito).
 
 ## Por qué existe esta carpeta
 
