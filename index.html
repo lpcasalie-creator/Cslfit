@@ -1305,6 +1305,16 @@
       <div id="inviteCodesList" style="margin-top:14px;"></div>
     </div>
 
+    <!-- Coaches pendientes de aprobación (solo super admin) — pedido: al
+         sumar el alta de coach SIN código de invitación (signUpAsCoach),
+         Luis quiere control manual sobre quién entra mientras esto es
+         nuevo (ver plan multi-coach). -->
+    <div class="card" id="pendingCoachesCard" style="display:none;">
+      <h2>Coaches pendientes de aprobación</h2>
+      <p class="muted">Se registraron solos (sin código de invitación) y están esperando que los apruebes antes de poder usar la app.</p>
+      <div id="pendingCoachesList"></div>
+    </div>
+
     <!-- Fix (resumen inteligente de check-ins — pedido de la auditoría
          CoachPilot que quedó pendiente): readiness_checkins ya existe (3
          preguntas diarias del alumno), pero el coach no tenía forma de
@@ -2122,7 +2132,7 @@ function showView(id){
     else if(trialActive){ renderProgList(); renderDayOrderPickers(); }
     else { renderActiveProgPreview(); }
   }
-  if(id==='athletes'){ renderAthletesList(); renderInviteCodesList(); renderRevenueSummary(); }
+  if(id==='athletes'){ renderAthletesList(); renderInviteCodesList(); renderRevenueSummary(); renderPendingCoachesList(); }
   if(id==='ranking'){ populateRankingMovements(); }
   if(id==='skills'){ refreshSkillsHistory().then(()=>{ renderSkillsSliders(); populateSkillsDates(); renderSkillsHistory(); }); }
   if(id==='body'){ renderBodyList().then(populateBodyChart); renderMacroTarget(); renderMacroLogList(); }
@@ -10456,6 +10466,40 @@ async function deleteInviteCode(code){
   const { error } = await sb.from('invite_codes').delete().eq('code', code).eq('created_by', currentUser.id);
   if(error){ toast('Error al borrar: '+error.message, 'error'); return; }
   await renderInviteCodesList();
+}
+
+// Fix (multi-coach: alta de coach sin invitación — ver signUpAsCoach). Luis
+// pidió control manual sobre quién entra mientras esto es nuevo: un coach
+// que se registra solo queda en billing_status='pending_approval' hasta
+// que un super admin lo aprueba acá, recién ahí arranca su prueba gratis.
+async function renderPendingCoachesList(){
+  const card = document.getElementById('pendingCoachesCard');
+  if(!currentProfile || !currentProfile.is_super_admin){ if(card) card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  const { data } = await sb.from('profiles').select('*').eq('role', 'coach').eq('billing_status', 'pending_approval').order('created_at', {ascending:false});
+  const el = document.getElementById('pendingCoachesList');
+  if(!data || !data.length){ el.innerHTML = emptyStateHtml('No hay coaches esperando aprobación.'); return; }
+  el.innerHTML = data.map(c=>{
+    return `<div class="score-item"><span><b>${escapeHtml(c.full_name || c.email)}</b>${c.brand_name?` — <span class="muted">${escapeHtml(c.brand_name)}</span>`:''}<br><span class="muted">${escapeHtml(c.email)}</span></span>
+      <button type="button" class="btn small" style="padding:4px 10px; font-size:12px;" onclick="approveCoach('${c.id}', this)">Aprobar</button></div>`;
+  }).join('');
+}
+async function approveCoach(coachId, btn){
+  if(btn.disabled) return; // mismo criterio anti-doble-tap que el resto de la app
+  btn.disabled = true;
+  const textoOriginal = btn.textContent;
+  btn.textContent = 'Aprobando...';
+  const end = new Date(); end.setDate(end.getDate() + 14);
+  const endStr = localDateStr(end);
+  try{
+    const { error } = await sb.from('profiles').update({ billing_status: 'trialing', coach_trial_ends_at: endStr }).eq('id', coachId).eq('role', 'coach');
+    if(error){ toast('Error al aprobar: '+error.message, 'error'); return; }
+    toast('✓ Coach aprobado — empieza su prueba gratis de 14 días.', 'success');
+    await renderPendingCoachesList();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = textoOriginal;
+  }
 }
 
 async function markPaidToday(athleteId){
