@@ -342,6 +342,16 @@
   .readiness-circle.ambar{ background:#e8d16a; }
   .readiness-circle.rojo{ background:#ff8c8c; }
 
+  /* Mejora chica (comparación con Duolingo/Wodify — "celebración de hitos
+     de constancia"): distinta del confeti de PR (celebratePR, caída de
+     piezas) — acá un badge centrado que aparece y se desvanece, para
+     hitos de CONSTANCIA (racha diaria/semanal), no de rendimiento. Ver
+     celebrateMilestone(). */
+  .milestone-overlay{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; z-index:9998; pointer-events:none; animation:milestoneFade 2.6s ease forwards; }
+  .milestone-badge{ background:var(--bg2); border:2px solid var(--lime); border-radius:16px; padding:24px 32px; text-align:center; font-weight:800; font-size:18px; color:var(--white); box-shadow:0 8px 30px rgba(0,0,0,.5); animation:milestonePop .4s cubic-bezier(.34,1.56,.64,1); }
+  @keyframes milestonePop{ from{ transform:scale(.6); opacity:0; } to{ transform:scale(1); opacity:1; } }
+  @keyframes milestoneFade{ 0%,70%{ opacity:1; } 100%{ opacity:0; } }
+
   .spinner{ width:26px; height:26px; margin:0 auto 10px; border:3px solid var(--border); border-top-color:var(--lime); border-radius:50%; animation:spin .7s linear infinite; }
   .spinner-inline{ display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-2px; border:2px solid var(--border); border-top-color:var(--lime); border-radius:50%; animation:spin .7s linear infinite; }
   @keyframes spin{ to{ transform:rotate(360deg); } }
@@ -2085,6 +2095,46 @@ function celebratePR(){
     document.body.appendChild(piece);
     setTimeout(()=>piece.remove(), 1700);
   }
+}
+
+// Mejora chica (comparación con Duolingo/Wodify — "celebración de hitos de
+// constancia"): distinta del confeti de PR — un badge centrado para hitos
+// de CONSTANCIA (racha diaria/semanal), no de rendimiento. Se guarda en
+// localStorage (por dispositivo, NO en Supabase — cero cambios de backend)
+// solo para no repetir la misma celebración cada vez que se abre el Home;
+// si el alumno entra desde otro dispositivo puede volver a verla una vez,
+// no es grave.
+function _getCelebratedMilestones(){
+  try { return new Set(JSON.parse(localStorage.getItem('csl_milestones_celebrated')||'[]')); }
+  catch(e){ return new Set(); }
+}
+function _markMilestoneCelebrated(key){
+  const set = _getCelebratedMilestones();
+  set.add(key);
+  try { localStorage.setItem('csl_milestones_celebrated', JSON.stringify(Array.from(set))); } catch(e){}
+}
+function celebrateMilestone(message){
+  const overlay = document.createElement('div');
+  overlay.className = 'milestone-overlay';
+  overlay.innerHTML = `<div class="milestone-badge">🏅<br>${escapeHtml(message)}</div>`;
+  document.body.appendChild(overlay);
+  setTimeout(()=>overlay.remove(), 2700);
+}
+const STREAK_DAY_MILESTONES = [7, 30, 60, 100, 180, 365];
+const WEEK_STREAK_MILESTONES = [4, 8, 12, 26, 52];
+function _checkStreakMilestone(streak){
+  if(!STREAK_DAY_MILESTONES.includes(streak)) return;
+  const key = `streak_${streak}`;
+  if(_getCelebratedMilestones().has(key)) return;
+  _markMilestoneCelebrated(key);
+  celebrateMilestone(`¡${streak} días seguidos entrenando!`);
+}
+function _checkWeekStreakMilestone(weeks){
+  if(!WEEK_STREAK_MILESTONES.includes(weeks)) return;
+  const key = `weekstreak_${weeks}`;
+  if(_getCelebratedMilestones().has(key)) return;
+  _markMilestoneCelebrated(key);
+  celebrateMilestone(`¡${weeks} semanas seguidas entrenando!`);
 }
 
 /* ---------------- NAV ---------------- */
@@ -11098,6 +11148,7 @@ async function renderStreak(profile, userId){
   if(streak >= 2){
     el.style.display = 'block';
     el.textContent = `🔥 ${streak} días seguidos entrenando`;
+    _checkStreakMilestone(streak);
   } else {
     el.style.display = 'none';
   }
@@ -11146,6 +11197,7 @@ async function renderWeekStreak(profile, userId){
   if(weeks >= 2){
     el.style.display = 'block';
     el.textContent = `📅 ${weeks} semanas seguidas entrenando`;
+    _checkWeekStreakMilestone(weeks);
   } else {
     el.style.display = 'none';
   }
