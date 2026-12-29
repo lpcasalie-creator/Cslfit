@@ -2206,6 +2206,11 @@ function _checkStreakMilestone(streak){
   if(_getCelebratedMilestones().has(key)) return;
   _markMilestoneCelebrated(key);
   celebrateMilestone(`¡${streak} días seguidos entrenando!`);
+  // Mejora chica (comparación con Wodify — "feed de hitos del grupo, no
+  // solo PR de peso"): reusa activity_feed TAL CUAL ya existe (mismo
+  // criterio que saveRM/saveScore/saveHyroxResult, nunca bloquea nada si
+  // falla), sin tabla ni columna nueva — un nuevo "kind" alcanza.
+  _postToCommunityFeed('streak', `${streak} días seguidos entrenando`);
 }
 function _checkWeekStreakMilestone(weeks){
   if(!WEEK_STREAK_MILESTONES.includes(weeks)) return;
@@ -2213,6 +2218,7 @@ function _checkWeekStreakMilestone(weeks){
   if(_getCelebratedMilestones().has(key)) return;
   _markMilestoneCelebrated(key);
   celebrateMilestone(`¡${weeks} semanas seguidas entrenando!`);
+  _postToCommunityFeed('weekstreak', `${weeks} semanas seguidas entrenando`);
 }
 
 /* ---------------- NAV ---------------- */
