@@ -648,6 +648,20 @@
       <div class="activity-cal" id="homeActivityCal"></div>
     </div>
 
+    <!-- Mejora chica (comparación con Hevy — "gráfico de distribución
+         muscular"): qué grupos musculares entrenaste en los últimos 30 días,
+         reusando MOVEMENT_MUSCLE_GROUP (la misma clasificación que ya existe
+         en Movimientos, no una segunda taxonomía). Barras simples en vez de
+         un diagrama corporal — con 7 grupos genéricos (no zonas anatómicas
+         finas), una barra es igual de informativa y mucho más simple de
+         mostrar/probar que un cuerpo dibujado. Oculto si no hay movimientos
+         clasificables en la ventana (ej. solo cargó tiempos de WOD).
+         Ver renderMuscleDistribution(). -->
+    <div class="card" id="homeMuscleDistCard" style="display:none;">
+      <h3>Grupos musculares (30 días)</h3>
+      <div id="homeMuscleDistBars" style="margin-top:10px;"></div>
+    </div>
+
     <!-- Fix (pedido: "ofrecer una semana de prueba gratis a alumnos").
          Decisión explícita de Luis: nada automático bloquea el acceso — hoy
          NINGUNA cuenta tiene acceso restringido por pago, es manual, él
@@ -11985,6 +11999,56 @@ const MUSCLE_GROUP_COLORS = {
   'Core':'#c9a0e8', 'Cardio':'#bbbbbb', 'Cuerpo completo':'#CCFF00',
 };
 
+// Mejora chica de experiencia del alumno (comparación con Hevy — "gráfico
+// de distribución muscular"): reusa MOVEMENT_MUSCLE_GROUP (la misma
+// clasificación de Movimientos) para mostrar qué grupos entrenó el
+// alumno en los últimos 30 días, a partir de los nombres ya guardados en
+// `scores` — sin inventar una segunda taxonomía ni una tabla nueva. Solo
+// cuenta nombres que matchean un movimiento individual conocido (match
+// normalizado, mismo criterio que _normalizeMovementName) — un WOD
+// benchmark con nombre propio (ej. "Fran") no mapea a ningún grupo y
+// queda afuera del conteo, no se adivina.
+let _muscleGroupNormLookup = null;
+function _getMuscleGroupNormLookup(){
+  if(!_muscleGroupNormLookup){
+    _muscleGroupNormLookup = {};
+    Object.keys(MOVEMENT_MUSCLE_GROUP).forEach(k => { _muscleGroupNormLookup[_normalizeMovementName(k)] = MOVEMENT_MUSCLE_GROUP[k]; });
+  }
+  return _muscleGroupNormLookup;
+}
+const MUSCLE_GROUP_ORDER = ['Piernas','Espalda','Pecho','Hombros','Core','Cardio','Cuerpo completo'];
+async function _getMuscleGroupStats(userId, days){
+  const since = new Date(); since.setDate(since.getDate() - days);
+  const { data } = await sb.from('scores').select('name, created_at')
+    .eq('user_id', userId).gte('created_at', since.toISOString());
+  const lookup = _getMuscleGroupNormLookup();
+  const counts = {};
+  (data||[]).forEach(s=>{
+    const group = lookup[_normalizeMovementName(s.name)];
+    if(group) counts[group] = (counts[group]||0) + 1;
+  });
+  return counts;
+}
+async function renderMuscleDistribution(profile, userId){
+  const card = document.getElementById('homeMuscleDistCard');
+  if(!card) return;
+  if(!profile || profile.role !== 'athlete'){ card.style.display = 'none'; return; }
+  const counts = await _getMuscleGroupStats(userId, 30);
+  const total = Object.values(counts).reduce((a,b)=>a+b, 0);
+  if(!total){ card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  const rows = MUSCLE_GROUP_ORDER.filter(g => counts[g] > 0).sort((a,b) => counts[b]-counts[a]);
+  document.getElementById('homeMuscleDistBars').innerHTML = rows.map(g=>{
+    const n = counts[g];
+    const pct = Math.round(n/total*100);
+    const color = MUSCLE_GROUP_COLORS[g] || 'var(--gray-dim)';
+    return `<div style="margin-bottom:8px;">
+      <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:3px;"><span>${escapeHtml(g)}</span><span class="muted">${n}</span></div>
+      <div style="background:var(--bg2); border-radius:4px; height:8px; overflow:hidden;"><div style="width:${pct}%; height:100%; background:${color};"></div></div>
+    </div>`;
+  }).join('');
+}
+
 // Progresiones de escalamiento para los movimientos avanzados donde más se necesitan
 const MOVEMENT_SCALING = {
   'Ring Muscle-up': [
@@ -15051,6 +15115,7 @@ async function onLoggedIn(user){
   renderStreak(profile, user.id);
   renderWeekStreak(profile, user.id);
   renderActivityCalendar(profile, user.id);
+  renderMuscleDistribution(profile, user.id);
   const shareWeekBtn = document.getElementById('homeShareWeekBtn');
   if(shareWeekBtn) shareWeekBtn.style.display = (profile && profile.role === 'athlete') ? 'block' : 'none';
   document.getElementById('homeUserEmail').textContent = user.email;

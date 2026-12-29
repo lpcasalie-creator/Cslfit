@@ -53,6 +53,7 @@ node tests/activity-calendar.js
 node tests/last-value-autofill.js
 node tests/rest-timer.js
 node tests/week-streak.js
+node tests/muscle-distribution.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -109,6 +110,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **last-value-autofill.js** — autocompletar el último registro al escribir un movimiento/WOD ya cargado antes, en RM y Scores (comparación con Strong/Hevy, pedido de Luis: "buscar mejoras visual/eficiente/práctica comparándonos con otras apps"). Cubre que RM precarga el peso convertido a la unidad de preferencia (kg/lb), que Scores precarga el resultado más reciente sin convertir (texto libre), que un movimiento nuevo no muestra pista ni toca nada, y que un valor que el atleta ya escribió nunca se pisa con la sugerencia.
 - **rest-timer.js** — timer de descanso automático tras guardar un RM o una carga máxima en Scores (comparación con Strong). Cubre la cuenta regresiva real hasta 0 (se oculta sola y dispara el aviso sonoro/vibración ya existente del Timer principal), que "Saltar" la corta antes de tiempo, que guardar un RM o un score de tipo carga la dispara pero uno de tiempo/rondas no (un WOD ya terminado no se "descansa" después), y que solo corre uno a la vez.
 - **week-streak.js** — racha semanal en el Home, complemento de la racha diaria (comparación con Hevy: una racha semanal es más sostenible psicológicamente para fuerza que una diaria estricta). Cubre que semanas consecutivas con 2+ días de actividad cuentan como racha, que una semana floja la corta, que la semana en curso (sin terminar) nunca rompe la racha mientras no llegue al umbral, y que queda oculta para un coach o con menos de 2 semanas seguidas.
+- **muscle-distribution.js** — gráfico de distribución muscular en el Home (comparación con Hevy), con barras simples en vez de un diagrama corporal — reusa MOVEMENT_MUSCLE_GROUP, la misma clasificación que ya existe en Movimientos. Cubre que cuenta los movimientos conocidos (match normalizado, sin importar mayúsculas/acentos) dentro de los últimos 30 días, que un WOD benchmark sin grupo (ej. "Fran") queda afuera del conteo sin inventar nada, que sin movimientos clasificables la tarjeta queda oculta, y que es invisible para un coach.
 
 ## Por qué existe esta carpeta
 
