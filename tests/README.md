@@ -59,6 +59,7 @@ node tests/milestone-celebration.js
 node tests/milestone-community-feed.js
 node tests/effort-suggestion.js
 node tests/ramp-rate-alert.js
+node tests/consistency-league.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -121,6 +122,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **milestone-community-feed.js** — los hitos de constancia (racha diaria y semanal) también se publican en el feed del grupo (comparación con Wodify: "no solo PR de peso"), reusando `activity_feed` TAL CUAL ya existía — sin tabla ni columna nueva, solo 2 `kind` nuevos ('streak'/'weekstreak'). Cubre que cada tipo de hito postea con su kind y resumen correctos, que sin `coach_id` vinculado no intenta postear nada (mismo guard que los otros 3 llamadores existentes), y que un valor que no es hito no postea nada.
 - **effort-suggestion.js** — ajuste de carga sugerido según esfuerzo (comparación con Fitbod/Freeletics), complementa el autocompletar de último valor ya existente sin reemplazarlo: al guardar una carga (RM o Scores), pregunta "¿cómo se sintió?" y guarda la respuesta en `scores.effort` (columna nueva, pendiente de que Luis la agregue — SQL en el comentario de `refreshRmByMovement()`; la consulta de effort es separada de la de peso para no romper la caché que ya funciona si la columna no existe). La sugerencia futura es CUALITATIVA ("un poco más/menos de peso"), nunca un número inventado — el valor prefilled sigue siendo el último real, sin alterar. Cubre la tarjeta al guardar, que elegir una opción guarda el valor correcto con el id correcto, la sugerencia en el hint sin tocar el prefill, y que solo aparece para cargas (no para tiempo/rondas).
 - **ramp-rate-alert.js** — alerta de "ramp rate" en Mis Alumnos (comparación con TrainingPeaks): si el volumen (días con actividad) de la última semana YA CERRADA sube mucho vs. el promedio de las 4 anteriores, se integra como una razón más en la MISMA tarjeta de alertas de readiness que ya usa el coach — sin tabla ni columna nueva, reusa las 5 tablas de "actividad" de siempre. Cubre que un salto real dispara la alerta con el detalle de días, que un volumen estable no dispara nada, que exige actividad real cubriendo las 5 semanas completas (no solo semanas "vacías" por falta de historial), que se combina con una alerta de readiness existente del mismo alumno, y que un alumno sin check-ins de readiness pero con ramp rate igual aparece.
+- **consistency-league.js** — "Liga de constancia" en Ranking (comparación con Duolingo): tarjeta SEPARADA del ranking de rendimiento que ya existía — esta ordena a los alumnos por días con actividad en los últimos 30 días, sin importar el rendimiento, así que entran todos aunque no hayan hecho el mismo WOD. Sin tabla ni columna nueva. Cubre el orden correcto con medallas para el top 3, que un alumno sin actividad aparece igual al final con 0d (no se excluye), y los 2 estados vacíos (sin alumnos, sin actividad de nadie).
 
 ## Por qué existe esta carpeta
 

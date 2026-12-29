@@ -1483,6 +1483,18 @@
       </select>
       <div id="rankingList" style="margin-top:14px;"></div>
     </div>
+
+    <!-- Mejora chica (comparación con Duolingo — "liga de constancia
+         semanal"): separado del ranking de arriba a propósito — ese
+         compara RENDIMIENTO en un WOD/movimiento puntual, esto compara
+         ASISTENCIA (días con actividad en los últimos 30 días), mismo
+         criterio de "actividad" que getLastActivityMap. Ver
+         renderConsistencyLeague(). -->
+    <div class="card">
+      <h2>Liga de constancia (30 días)</h2>
+      <p class="muted">Quién entrenó más días, sin importar el rendimiento.</p>
+      <div id="consistencyLeagueList" style="margin-top:14px;"></div>
+    </div>
   </section>
 
   <!-- MOVIMIENTOS -->
@@ -2342,7 +2354,7 @@ function showView(id){
     else { renderActiveProgPreview(); }
   }
   if(id==='athletes'){ renderAthletesList(); renderInviteCodesList(); renderRevenueSummary(); }
-  if(id==='ranking'){ populateRankingMovements(); }
+  if(id==='ranking'){ populateRankingMovements(); renderConsistencyLeague(); }
   if(id==='skills'){ refreshSkillsHistory().then(()=>{ renderSkillsSliders(); populateSkillsDates(); renderSkillsHistory(); }); }
   if(id==='body'){ renderBodyList().then(populateBodyChart); renderMacroTarget(); renderMacroLogList(); }
   if(id==='rm') renderRMHistory().then(populateRMChartMovements);
@@ -11928,6 +11940,49 @@ async function loadRanking(){
     <div class="score-item">
       <span>${medallas[i]||`${i+1}.`} <b>${escapeHtml(r.nombre)}</b> <span class="muted">(${(r.date||'').slice(0,10)})</span></span>
       <b style="color:${i===0?'var(--lime)':'var(--white)'};">${scoreType==='time' ? fmt(r.v) : escapeHtml(r.result)}</b>
+    </div>`).join('');
+}
+
+// Mejora chica (comparación con Duolingo — "liga de constancia semanal"):
+// separado del ranking de arriba a propósito — ese compara RENDIMIENTO en
+// un WOD/movimiento puntual (requiere que todos lo hayan hecho), esto
+// compara ASISTENCIA (días con actividad en los últimos 30 días, mismas 5
+// tablas que getLastActivityMap) — todos los alumnos entran, hayan hecho
+// el mismo WOD o no.
+async function renderConsistencyLeague(){
+  const el = document.getElementById('consistencyLeagueList');
+  if(!el) return;
+  const { data: athletes } = await sb.from('profiles').select('id, full_name').eq('role','athlete').eq('coach_id', currentUser.id);
+  const athleteIds = (athletes||[]).map(a=>a.id);
+  if(!athleteIds.length){ el.innerHTML = emptyStateHtml('Sin alumnos todavía.'); return; }
+  const nameMap = {}; athletes.forEach(a=>{ nameMap[a.id] = a.full_name || 'Alumno'; });
+  const since = new Date(); since.setDate(since.getDate()-30);
+  const sinceIso = since.toISOString();
+  const [body, skills, scores, wod, hyrox] = await Promise.all([
+    sb.from('body_entries').select('user_id, created_at').in('user_id', athleteIds).gte('created_at', sinceIso),
+    sb.from('skills_entries').select('user_id, created_at').in('user_id', athleteIds).gte('created_at', sinceIso),
+    sb.from('scores').select('user_id, created_at').in('user_id', athleteIds).gte('created_at', sinceIso),
+    sb.from('wod_notes').select('user_id, updated_at').in('user_id', athleteIds).gte('updated_at', sinceIso),
+    sb.from('hyrox_results').select('user_id, created_at').in('user_id', athleteIds).gte('created_at', sinceIso),
+  ]);
+  const datesByAthlete = {};
+  const consider = (rows, field) => (rows.data||[]).forEach(r=>{
+    (datesByAthlete[r.user_id] = datesByAthlete[r.user_id] || new Set()).add(localDateStr(new Date(r[field])));
+  });
+  consider(body, 'created_at');
+  consider(skills, 'created_at');
+  consider(scores, 'created_at');
+  consider(wod, 'updated_at');
+  consider(hyrox, 'created_at');
+  const ranked = athleteIds
+    .map(id => ({ id, name: nameMap[id], days: (datesByAthlete[id]||new Set()).size }))
+    .sort((a,b) => b.days - a.days);
+  if(!ranked.some(r=>r.days>0)){ el.innerHTML = emptyStateHtml('Sin actividad registrada en los últimos 30 días.'); return; }
+  const medallas = ['🥇','🥈','🥉'];
+  el.innerHTML = ranked.map((r,i)=>`
+    <div class="score-item">
+      <span>${medallas[i]||`${i+1}.`} <b>${escapeHtml(r.name)}</b></span>
+      <b style="color:${i===0?'var(--lime)':'var(--white)'};">${r.days}d</b>
     </div>`).join('');
 }
 
