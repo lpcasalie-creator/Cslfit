@@ -325,6 +325,13 @@
   @keyframes toastIn{from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);}}
   @keyframes toastOut{from{opacity:1;} to{opacity:0; transform:translateY(8px);}}
 
+  /* Mejora chica (comparación con SugarWOD/BTWB — "celebración de PR más
+     vistosa"): confeti liviano en CSS puro (sin librería externa, sin
+     canvas) que acompaña al toast de "Nuevo récord personal" ya existente.
+     Ver celebratePR(). */
+  .confetti-piece{ position:fixed; top:-10px; width:8px; height:8px; z-index:9999; pointer-events:none; animation:confettiFall 1.3s ease-in forwards; }
+  @keyframes confettiFall{ from{ transform:translateY(0) rotate(0deg); opacity:1; } to{ transform:translateY(100vh) rotate(540deg); opacity:0; } }
+
   .spinner{ width:26px; height:26px; margin:0 auto 10px; border:3px solid var(--border); border-top-color:var(--lime); border-radius:50%; animation:spin .7s linear infinite; }
   .spinner-inline{ display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-2px; border:2px solid var(--border); border-top-color:var(--lime); border-radius:50%; animation:spin .7s linear infinite; }
   @keyframes spin{ to{ transform:rotate(360deg); } }
@@ -2122,6 +2129,23 @@ function toast(message, type='info'){
   }, 3500);
 }
 
+// Mejora chica (comparación con SugarWOD/BTWB — "celebración de PR más
+// vistosa"): confeti CSS liviano que acompaña al toast de "Nuevo récord
+// personal", sin tocar la lógica de detección de PR (_esNuevoPR) ni la
+// tarjeta para compartir, que ya existen — solo agrega el efecto visual.
+const CONFETTI_COLORS = ['var(--lime)', '#ff8c8c', '#e8d16a', '#8fd6ff', '#ffffff'];
+function celebratePR(){
+  for(let i=0; i<24; i++){
+    const piece = document.createElement('div');
+    piece.className = 'confetti-piece';
+    piece.style.left = `${Math.random()*100}vw`;
+    piece.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+    piece.style.animationDelay = `${Math.random()*0.3}s`;
+    document.body.appendChild(piece);
+    setTimeout(()=>piece.remove(), 1700);
+  }
+}
+
 /* ---------------- NAV ---------------- */
 // ================= Fase UX-01 — Paso 1 (revisado): 6 pestañas =================
 // Home y Movimientos son directas (sin submenú); WOD/RM/Scores/Programación
@@ -3775,6 +3799,7 @@ async function saveRM(btn){
     if(error){ toast('Error al guardar: '+error.message, 'error'); return; }
     if(prevRMs.length && lastRM > Math.max(...prevRMs)){
       toast(`🎉 ¡Nuevo récord personal en ${movement}!`, 'success');
+      celebratePR();
       _postToCommunityFeed('rm', `${movement} 1RM — ${Number(lastRM).toFixed(1)} kg`);
       _showPrShareCard(movement, fmtWeight(Number(lastRM)));
     }
@@ -13693,6 +13718,7 @@ async function saveScore(btn){
     document.getElementById('scoreResult').value='';
     if(_esNuevoPR(prevEntries, scoreType, result)){
       toast(`🎉 ¡Nuevo récord personal en ${name}!`, 'success');
+      celebratePR();
       _postToCommunityFeed('score', `${name} — ${result}`);
       _showPrShareCard(name, result);
     }
