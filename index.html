@@ -639,6 +639,15 @@
            renderStreak(). Oculto hasta tener al menos 2 días seguidos: con
            1 día no se siente todavía una "racha". -->
       <p id="homeStreak" style="display:none; margin-top:8px; font-weight:700; color:var(--lime);"></p>
+      <!-- Mejora chica (comparación con Duolingo — "freeze de racha"): 1 vez
+           al mes, el alumno puede congelar un día sin perder la racha (ej.
+           viaje, lesión leve) — igual que un día entrenado de verdad a
+           efectos de _computeStreakDays (se guarda en streak_freezes y se
+           suma al set de fechas con actividad antes de contar la racha, sin
+           tocar _computeStreakDays ni su test existente). Requiere la
+           tabla streak_freezes en Supabase (ver nota en renderStreak()).
+           Ver useStreakFreeze(). -->
+      <button class="btn small secondary" id="homeStreakFreezeBtn" style="display:none; margin-top:4px; font-size:11px;" onclick="useStreakFreeze(currentUser.id)">❄️ Usar freeze (protege tu racha hoy)</button>
       <!-- Mejora chica (comparación con Hevy — "racha semanal, no solo
            diaria"): research confirma que una racha semanal es
            psicológicamente más sostenible para entrenamiento de fuerza que
@@ -11157,17 +11166,58 @@ function _computeStreakDays(dateSet){
   }
   return streak;
 }
+// Mejora chica (comparación con Duolingo — "freeze de racha"): requiere la
+// tabla streak_freezes en Supabase (pendiente de que Luis la cree):
+//   create table streak_freezes (
+//     id uuid primary key default gen_random_uuid(),
+//     user_id uuid not null references auth.users(id) on delete cascade,
+//     freeze_date date not null,
+//     created_at timestamptz not null default now(),
+//     unique(user_id, freeze_date)
+//   );
+//   alter table streak_freezes enable row level security;
+//   create policy "cada alumno administra sus propios freezes" on streak_freezes
+//     for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+async function getFrozenDates(userId, days){
+  const since = new Date(); since.setDate(since.getDate() - days);
+  const sinceIso = localDateStr(since);
+  const { data } = await sb.from('streak_freezes').select('freeze_date')
+    .eq('user_id', userId).gte('freeze_date', sinceIso);
+  return new Set((data||[]).map(r=>r.freeze_date));
+}
+function _currentMonthKey(d){ d = d || new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; }
+async function useStreakFreeze(userId){
+  const todayStr = localDateStr(new Date());
+  const { error } = await sb.from('streak_freezes').insert({ user_id: userId, freeze_date: todayStr });
+  if(error){ toast('Error al usar el freeze: '+error.message, 'error'); return; }
+  toast('❄️ Freeze usado — tu racha queda protegida hoy.', 'success');
+  await renderStreak(currentProfile, userId);
+}
 async function renderStreak(profile, userId){
   const el = document.getElementById('homeStreak');
+  const freezeBtn = document.getElementById('homeStreakFreezeBtn');
   if(!el) return;
-  if(!profile || profile.role !== 'athlete'){ el.style.display = 'none'; return; }
+  if(!profile || profile.role !== 'athlete'){
+    el.style.display = 'none';
+    if(freezeBtn) freezeBtn.style.display = 'none';
+    return;
+  }
   const dates = await getRecentActivityDates(userId, 60);
-  const streak = _computeStreakDays(dates);
+  const frozen = await getFrozenDates(userId, 60);
+  const effectiveDates = new Set(dates);
+  frozen.forEach(d=>effectiveDates.add(d));
+  const streak = _computeStreakDays(effectiveDates);
   if(streak >= 2){
     el.style.display = 'block';
     el.textContent = `🔥 ${streak} días seguidos entrenando`;
   } else {
     el.style.display = 'none';
+  }
+  if(freezeBtn){
+    const todayStr = localDateStr(new Date());
+    const usedThisMonth = Array.from(frozen).some(d => d.startsWith(_currentMonthKey()));
+    const canUse = streak >= 2 && !dates.has(todayStr) && !usedThisMonth;
+    freezeBtn.style.display = canUse ? 'inline-block' : 'none';
   }
 }
 
