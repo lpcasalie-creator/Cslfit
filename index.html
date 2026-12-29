@@ -913,7 +913,8 @@
       <input type="number" id="barWeightInput" value="20" step="0.5" min="0" style="display:none; margin-top:8px;"
         onchange="if(document.getElementById('barWeightSelect').value==='custom') setBarWeight(this.value)">
       <label>Movimiento</label>
-      <input type="text" id="rmMovement" placeholder="Ej: Back Squat">
+      <input type="text" id="rmMovement" placeholder="Ej: Back Squat" oninput="onRmMovementInput()">
+      <p class="muted" id="rmMovementHint" style="display:none; font-size:12px; margin-top:4px;"></p>
       <div class="grid2">
         <div>
           <label id="rmWeightLabel">Peso (kg)</label>
@@ -1695,7 +1696,8 @@
 
       <div id="customNameWrap">
         <label>WOD / Movimiento</label>
-        <input type="text" id="scoreName" placeholder="Ej: Back Squat 1RM, WOD del día...">
+        <input type="text" id="scoreName" placeholder="Ej: Back Squat 1RM, WOD del día..." oninput="onScoreNameInput()">
+        <p class="muted" id="scoreNameHint" style="display:none; font-size:12px; margin-top:4px;"></p>
       </div>
 
       <div id="scoreTypeWrap">
@@ -3721,6 +3723,23 @@ async function refreshRmByMovement(){
     if(!isNaN(v)) byMovement[_normalizeMovementName(s.name)] = v; // ascendente: el último pisa, queda el vigente
   });
   _rmByMovementCache = byMovement;
+}
+// Mejora chica de experiencia del alumno (comparación con Strong/Hevy —
+// "autocompletar el último registro"): al escribir un movimiento ya
+// cargado antes, mostrar + precargar su último RM, en vez de que el
+// atleta tenga que acordarse o ir a buscarlo al historial. Reusa
+// _rmByMovementCache (misma fuente que ya usa el auto-PR de saveRM, no
+// una segunda consulta). Nunca pisa un peso que el atleta ya haya
+// escrito — solo lo sugiere cuando el campo está vacío.
+function onRmMovementInput(){
+  const hint = document.getElementById('rmMovementHint');
+  const weightInput = document.getElementById('rmWeight');
+  const kg = _rmByMovementCache[_normalizeMovementName(document.getElementById('rmMovement').value)];
+  if(kg === undefined){ hint.style.display = 'none'; return; }
+  const val = kgToWeightInputVal(kg);
+  hint.textContent = `Último registro: ${val} ${currentWeightUnit}`;
+  hint.style.display = 'block';
+  if(!weightInput.value) weightInput.value = val;
 }
 async function setPctValue(name, field, val){
   _pctDataCache[name] = _pctDataCache[name] || {};
@@ -13539,6 +13558,22 @@ function bestValue(entries, scoreType){
   return bestIdx;
 }
 let _scoresCache = [];
+// Mejora chica de experiencia del alumno (comparación con Strong/Hevy —
+// "autocompletar el último registro"): mismo criterio que
+// onRmMovementInput para RM, pero para Scores — reusa _scoresCache (ya
+// ordenado por created_at descendente por renderScores, así que el
+// primer match es el más reciente) en vez de una segunda consulta.
+// Nunca pisa un resultado que el atleta ya haya escrito.
+function onScoreNameInput(){
+  const hint = document.getElementById('scoreNameHint');
+  const resultInput = document.getElementById('scoreResult');
+  const norm = _normalizeMovementName(document.getElementById('scoreName').value);
+  const match = norm ? _scoresCache.find(s => _normalizeMovementName(s.name) === norm) : null;
+  if(!match){ hint.style.display = 'none'; return; }
+  hint.textContent = `Último registro: ${match.result}`;
+  hint.style.display = 'block';
+  if(!resultInput.value) resultInput.value = match.result;
+}
 async function renderScores(){
   const filter = document.getElementById('scoreFilter')?.value || 'all';
   const search = (document.getElementById('scoreSearch')?.value || '').trim().toLowerCase();
