@@ -574,6 +574,13 @@
       <h2 id="homeGreeting">Hola 👋</h2>
       <p class="muted" id="homeMotivational" style="margin-top:2px;"></p>
       <p class="muted" id="homeDate" style="margin-top:8px;"></p>
+      <!-- Mejora chica de experiencia del alumno: racha de días seguidos con
+           actividad registrada (gamificación simple — mismo dato de
+           "actividad" que ya usa getLastActivityMap, solo que acá hace
+           falta el historial de fechas, no solo la más reciente). Ver
+           renderStreak(). Oculto hasta tener al menos 2 días seguidos: con
+           1 día no se siente todavía una "racha". -->
+      <p id="homeStreak" style="display:none; margin-top:8px; font-weight:700; color:var(--lime);"></p>
     </div>
 
     <!-- Fix (pedido: "ofrecer una semana de prueba gratis a alumnos").
@@ -10802,6 +10809,57 @@ async function getLastActivityMap(athleteIds){
   return map;
 }
 
+// Racha de entrenamiento (ver renderStreak): mismas 5 tablas/campos que
+// getLastActivityMap de arriba (una sola definición de "actividad" en toda
+// la app), pero acá hace falta el historial de fechas, no solo la más
+// reciente. 60 días de margen alcanza de sobra para cualquier racha real.
+async function getRecentActivityDates(userId, days){
+  const since = new Date(); since.setDate(since.getDate() - days);
+  const sinceIso = since.toISOString();
+  const [body, skills, scores, wod, hyrox] = await Promise.all([
+    sb.from('body_entries').select('created_at').eq('user_id', userId).gte('created_at', sinceIso),
+    sb.from('skills_entries').select('created_at').eq('user_id', userId).gte('created_at', sinceIso),
+    sb.from('scores').select('created_at').eq('user_id', userId).gte('created_at', sinceIso),
+    sb.from('wod_notes').select('updated_at').eq('user_id', userId).gte('updated_at', sinceIso),
+    sb.from('hyrox_results').select('created_at').eq('user_id', userId).gte('created_at', sinceIso),
+  ]);
+  const dates = new Set();
+  const consider = (rows, dateField) => (rows.data||[]).forEach(r => dates.add(localDateStr(new Date(r[dateField]))));
+  consider(body, 'created_at');
+  consider(skills, 'created_at');
+  consider(scores, 'created_at');
+  consider(wod, 'updated_at');
+  consider(hyrox, 'created_at');
+  return dates;
+}
+// Cuenta días consecutivos con actividad terminando hoy. Si hoy todavía no
+// tiene actividad registrada, arranca a contar desde ayer — la racha recién
+// se "rompe" cuando termina un día entero sin entrenar, no apenas se abre
+// la app a la mañana sin haber cargado nada todavía.
+function _computeStreakDays(dateSet){
+  let streak = 0;
+  const cursor = new Date();
+  if(!dateSet.has(localDateStr(cursor))) cursor.setDate(cursor.getDate() - 1);
+  while(dateSet.has(localDateStr(cursor))){
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+async function renderStreak(profile, userId){
+  const el = document.getElementById('homeStreak');
+  if(!el) return;
+  if(!profile || profile.role !== 'athlete'){ el.style.display = 'none'; return; }
+  const dates = await getRecentActivityDates(userId, 60);
+  const streak = _computeStreakDays(dates);
+  if(streak >= 2){
+    el.style.display = 'block';
+    el.textContent = `🔥 ${streak} días seguidos entrenando`;
+  } else {
+    el.style.display = 'none';
+  }
+}
+
 // Fix (resumen inteligente de check-ins, pedido pendiente de la auditoría
 // CoachPilot): readiness_checkins ya existía (3 preguntas diarias del
 // alumno, usadas para ajustar volumen automático — ver
@@ -14410,6 +14468,7 @@ async function onLoggedIn(user){
       inactiveCard.style.display = 'none';
     }
   }
+  renderStreak(profile, user.id);
   document.getElementById('homeUserEmail').textContent = user.email;
   const wus = document.getElementById('weightUnitSelect'); if(wus) wus.value = currentWeightUnit;
   const wl = document.getElementById('rmWeightLabel'); if(wl) wl.textContent = `Peso (${currentWeightUnit})`;
