@@ -55,6 +55,7 @@ node tests/rest-timer.js
 node tests/week-streak.js
 node tests/muscle-distribution.js
 node tests/coach-compliance-dashboard.js
+node tests/fitness-level.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -113,6 +114,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **week-streak.js** — racha semanal en el Home, complemento de la racha diaria (comparación con Hevy: una racha semanal es más sostenible psicológicamente para fuerza que una diaria estricta). Cubre que semanas consecutivas con 2+ días de actividad cuentan como racha, que una semana floja la corta, que la semana en curso (sin terminar) nunca rompe la racha mientras no llegue al umbral, y que queda oculta para un coach o con menos de 2 semanas seguidas.
 - **muscle-distribution.js** — gráfico de distribución muscular en el Home (comparación con Hevy), con barras simples en vez de un diagrama corporal — reusa MOVEMENT_MUSCLE_GROUP, la misma clasificación que ya existe en Movimientos. Cubre que cuenta los movimientos conocidos (match normalizado, sin importar mayúsculas/acentos) dentro de los últimos 30 días, que un WOD benchmark sin grupo (ej. "Fran") queda afuera del conteo sin inventar nada, que sin movimientos clasificables la tarjeta queda oculta, y que es invisible para un coach.
 - **coach-compliance-dashboard.js** — % de cumplimiento agregado en Mis Alumnos (comparación con TrainHeroic: dashboard de coach centrado en "% de alumnos entrenando regular", no solo quién entrenó qué). Reusa `_isInactive` (ya calculado con `getLastActivityMap`, misma definición de "actividad" de toda la app) — sin ninguna consulta nueva. Cubre el cálculo del %, que un alumno que nunca entrenó cuenta como "no cumplió" sin romper el cálculo, y los bordes 0%/100% sin NaN.
+- **fitness-level.js** — "Tu nivel" en el Home (comparación con BTWB: un score único 0-100 que resume el progreso), calculado como el percentil promedio del alumno contra sus compañeros del mismo coach, en los movimientos/WODs que comparten — mismo dato y criterio que ya usa loadRanking() ("Ranking del grupo"), sin inventar una fórmula que combine kg/segundos/reps. Cubre el cálculo del percentil promedio, que se oculta sin coach vinculado, que los resultados tipo rounds_reps quedan afuera (no son comparables de forma justa), y que es invisible para un coach.
 
 ## Por qué existe esta carpeta
 

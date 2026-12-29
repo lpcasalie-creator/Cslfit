@@ -662,6 +662,24 @@
       <div id="homeMuscleDistBars" style="margin-top:10px;"></div>
     </div>
 
+    <!-- Mejora chica (comparación con BTWB — "score único de nivel
+         general"): en vez de inventar una fórmula propia que combine kg,
+         segundos y reps en un solo número (no hay forma honesta de
+         "normalizar" eso sin datos externos de calibración), se calcula
+         como el PERCENTIL PROMEDIO del alumno contra sus compañeros del
+         mismo coach, en los movimientos/WODs que comparten — mismo dato y
+         criterio que ya usa "Ranking del grupo" (coach-only), solo que
+         agregado en un solo número y mostrado al propio alumno. Ver
+         _getFitnessLevel()/renderFitnessLevel(). -->
+    <div class="card" id="homeFitnessLevelCard" style="display:none;">
+      <h3>Tu nivel</h3>
+      <div style="display:flex; align-items:baseline; gap:8px; margin-top:6px;">
+        <span id="homeFitnessLevelNum" style="font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:36px; color:var(--lime);"></span>
+        <span class="muted" style="font-size:12px;">/100</span>
+      </div>
+      <p class="muted" style="font-size:12px; margin-top:4px;">Percentil promedio contra tus compañeros de box, en los movimientos que comparten.</p>
+    </div>
+
     <!-- Fix (pedido: "ofrecer una semana de prueba gratis a alumnos").
          Decisión explícita de Luis: nada automático bloquea el acceso — hoy
          NINGUNA cuenta tiene acceso restringido por pago, es manual, él
@@ -12067,6 +12085,62 @@ async function renderMuscleDistribution(profile, userId){
   }).join('');
 }
 
+// Mejora chica (comparación con BTWB — "score único de nivel general"): se
+// calcula como el percentil PROMEDIO del alumno contra sus compañeros del
+// mismo coach, en los movimientos/WODs que comparten. Reusa el mismo dato
+// y el mismo criterio de "mejor marca por alumno" que ya usa loadRanking()
+// (Ranking del grupo, coach-only) — acá agregado en un solo número y
+// mostrado al propio alumno, no al coach. No inventa una fórmula que
+// combine kg/segundos/reps: sin datos externos de calibración, un
+// percentil contra tus propios compañeros es lo único que se puede
+// afirmar con honestidad.
+async function _getFitnessLevel(userId, coachId){
+  if(!coachId) return null; // sin coach vinculado, no hay con quién comparar
+  const { data: peers } = await sb.from('profiles').select('id').eq('role','athlete').eq('coach_id', coachId);
+  const peerIds = (peers||[]).map(p=>p.id);
+  if(peerIds.length < 2) return null; // hace falta al menos 1 compañero más
+  const { data: allScores } = await sb.from('scores').select('user_id, name, result, score_type, created_at').in('user_id', peerIds);
+  const byMovement = {};
+  (allScores||[]).forEach(s=>{
+    const key = _normalizeMovementName(s.name);
+    (byMovement[key] = byMovement[key] || []).push(s);
+  });
+  const percentiles = [];
+  Object.values(byMovement).forEach(rows=>{
+    if(rows.length < 3) return; // muestra mínima para que un percentil no sea ruido
+    // mismo criterio que loadRanking(): el tipo "oficial" es el de la entrada
+    // más reciente por nombre — descarta mezclas (ej. "102" carga vs. 1:42 tiempo).
+    const rowsOrdenadas = rows.slice().sort((a,b)=> new Date(b.created_at) - new Date(a.created_at));
+    const scoreType = rowsOrdenadas[0].score_type;
+    if(scoreType === 'rounds_reps') return; // no se puede rankear de forma justa entre escalamientos distintos
+    const mejorPorAlumno = {};
+    rows.filter(s=>s.score_type===scoreType).forEach(s=>{
+      const v = scoreType==='time' ? timeToSeconds(s.result) : parseFloat(s.result);
+      if(v===null || isNaN(v)) return;
+      const actual = mejorPorAlumno[s.user_id];
+      if(actual===undefined || (scoreType==='time' ? v<actual : v>actual)) mejorPorAlumno[s.user_id] = v;
+    });
+    if(!(userId in mejorPorAlumno)) return; // el propio alumno no tiene marca válida acá
+    const valores = Object.values(mejorPorAlumno);
+    const otros = valores.length - 1;
+    if(otros <= 0) return;
+    const miValor = mejorPorAlumno[userId];
+    const peoresQueYo = valores.filter(v => scoreType==='time' ? v > miValor : v < miValor).length;
+    percentiles.push(Math.round(peoresQueYo / otros * 100));
+  });
+  if(!percentiles.length) return null;
+  return Math.round(percentiles.reduce((a,b)=>a+b,0) / percentiles.length);
+}
+async function renderFitnessLevel(profile, userId){
+  const card = document.getElementById('homeFitnessLevelCard');
+  if(!card) return;
+  if(!profile || profile.role !== 'athlete'){ card.style.display = 'none'; return; }
+  const nivel = await _getFitnessLevel(userId, profile.coach_id);
+  if(nivel === null){ card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  document.getElementById('homeFitnessLevelNum').textContent = nivel;
+}
+
 // Progresiones de escalamiento para los movimientos avanzados donde más se necesitan
 const MOVEMENT_SCALING = {
   'Ring Muscle-up': [
@@ -15134,6 +15208,7 @@ async function onLoggedIn(user){
   renderWeekStreak(profile, user.id);
   renderActivityCalendar(profile, user.id);
   renderMuscleDistribution(profile, user.id);
+  renderFitnessLevel(profile, user.id);
   const shareWeekBtn = document.getElementById('homeShareWeekBtn');
   if(shareWeekBtn) shareWeekBtn.style.display = (profile && profile.role === 'athlete') ? 'block' : 'none';
   document.getElementById('homeUserEmail').textContent = user.email;
