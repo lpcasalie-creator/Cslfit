@@ -53,6 +53,7 @@ node tests/muscle-distribution.js
 node tests/coach-compliance-dashboard.js
 node tests/fitness-level.js
 node tests/pr-confetti.js
+node tests/readiness-semaphore.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -109,6 +110,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **coach-compliance-dashboard.js** — % de cumplimiento agregado en Mis Alumnos (comparación con TrainHeroic: dashboard de coach centrado en "% de alumnos entrenando regular", no solo quién entrenó qué). Reusa `_isInactive` (ya calculado con `getLastActivityMap`, misma definición de "actividad" de toda la app) — sin ninguna consulta nueva. Cubre el cálculo del %, que un alumno que nunca entrenó cuenta como "no cumplió" sin romper el cálculo, y los bordes 0%/100% sin NaN.
 - **fitness-level.js** — "Tu nivel" en el Home (comparación con BTWB: un score único 0-100 que resume el progreso), calculado como el percentil promedio del alumno contra sus compañeros del mismo coach, en los movimientos/WODs que comparten — mismo dato y criterio que ya usa loadRanking() ("Ranking del grupo"), sin inventar una fórmula que combine kg/segundos/reps. Cubre el cálculo del percentil promedio, que se oculta sin coach vinculado, que los resultados tipo rounds_reps quedan afuera (no son comparables de forma justa), y que es invisible para un coach.
 - **pr-confetti.js** — confeti CSS liviano (celebratePR()) al lograr un nuevo PR, de regalo junto al toast/tarjeta para compartir que ya existían (comparación con SugarWOD/BTWB: celebración de PR más vistosa). Cubre que se dispara en un nuevo PR de RM y de Scores, que NO se dispara en un guardado que no es récord, y que el confeti se limpia solo del DOM.
+- **readiness-semaphore.js** — "Readiness de hoy" como un círculo grande de color (semáforo) con mensaje accionable, en vez de solo texto (comparación con Whoop/Oura). El corte rojo sigue siendo exactamente `_isLowReadiness` (el mismo criterio que ya dispara el ajuste real de volumen) — verde/ámbar es puramente visual. Cubre los 3 tiers, que la molestia articular fuerza rojo aunque sleep/fatiga den alto, y que sin check-in de hoy el formulario sigue visible.
 
 ## Por qué existe esta carpeta
 
