@@ -56,6 +56,7 @@ node tests/pr-confetti.js
 node tests/readiness-semaphore.js
 node tests/streak-freeze.js
 node tests/milestone-celebration.js
+node tests/milestone-community-feed.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -115,6 +116,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **readiness-semaphore.js** — "Readiness de hoy" como un círculo grande de color (semáforo) con mensaje accionable, en vez de solo texto (comparación con Whoop/Oura). El corte rojo sigue siendo exactamente `_isLowReadiness` (el mismo criterio que ya dispara el ajuste real de volumen) — verde/ámbar es puramente visual. Cubre los 3 tiers, que la molestia articular fuerza rojo aunque sleep/fatiga den alto, y que sin check-in de hoy el formulario sigue visible.
 - **streak-freeze.js** — freeze de racha, 1 por mes (comparación con Duolingo): un día congelado se guarda en `streak_freezes` (tabla nueva, pendiente de que Luis la cree — SQL en el comentario de `renderStreak()`) y se suma al set de fechas con actividad antes de contar la racha, sin tocar `_computeStreakDays` (su test existente sigue pasando igual). Cubre que un día congelado mantiene viva la racha a través de un hueco, que el botón respeta el límite de 1 por mes, que se oculta si hoy ya hay actividad real, y que usarlo extiende la racha visible.
 - **milestone-celebration.js** — celebración de hitos de CONSTANCIA (racha diaria y semanal, ej. "7 días seguidos", "4 semanas seguidas"), comparación con Duolingo/Wodify — un badge centrado distinto del confeti de PR (que es de rendimiento, no de constancia). Dedup vía `localStorage` (por dispositivo, sin tocar Supabase). Cubre que un valor que es hito dispara la celebración, que uno que no lo es no dispara nada, que el mismo hito no se repite, que racha diaria y semanal usan claves separadas, y el flujo de punta a punta desde `renderStreak()`.
+- **milestone-community-feed.js** — los hitos de constancia (racha diaria y semanal) también se publican en el feed del grupo (comparación con Wodify: "no solo PR de peso"), reusando `activity_feed` TAL CUAL ya existía — sin tabla ni columna nueva, solo 2 `kind` nuevos ('streak'/'weekstreak'). Cubre que cada tipo de hito postea con su kind y resumen correctos, que sin `coach_id` vinculado no intenta postear nada (mismo guard que los otros 3 llamadores existentes), y que un valor que no es hito no postea nada.
 
 ## Por qué existe esta carpeta
 
