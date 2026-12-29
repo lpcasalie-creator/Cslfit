@@ -581,6 +581,14 @@
            renderStreak(). Oculto hasta tener al menos 2 días seguidos: con
            1 día no se siente todavía una "racha". -->
       <p id="homeStreak" style="display:none; margin-top:8px; font-weight:700; color:var(--lime);"></p>
+      <!-- Mejora chica de experiencia del alumno: resumen de la semana para
+           compartir (ver shareWeeklySummary) — disponible siempre, no solo
+           al lograr un récord. Mostrado/ocultado en onLoggedIn, igual que
+           homeStreak (solo para alumnos). -->
+      <button class="btn secondary has-icon" id="homeShareWeekBtn" style="display:none; margin-top:10px;" onclick="shareWeeklySummary()">
+        <svg class="btnicon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-3.8M8.6 13.5l6.8 3.8"/></svg>
+        Compartir mi semana
+      </button>
     </div>
 
     <!-- Fix (pedido: "ofrecer una semana de prueba gratis a alumnos").
@@ -13341,15 +13349,20 @@ async function _drawPrShareCard(movement, resultText){
   ctx.font = '500 28px "Barlow Condensed", sans-serif';
   ctx.fillText(brandHandle, W/2, H - 65);
 }
+// Qué tarjeta se dibujó último ('pr' | 'semana') — descargar/compartir son
+// genéricos (solo leen los píxeles del canvas), pero el nombre de archivo y
+// el título/texto del share nativo sí dependen de cuál se mostró.
+let _shareCardKind = 'pr';
 function _showPrShareCard(movement, resultText){
+  _shareCardKind = 'pr';
   _drawPrShareCard(movement, resultText);
   document.getElementById('prShareOverlay').style.display = 'flex';
 }
 function closePrShareCard(){
   document.getElementById('prShareOverlay').style.display = 'none';
 }
-function _prShareFileName(){
-  return `csl-fit-pr-${_todayDateStr()}.png`;
+function _shareCardFileName(){
+  return `csl-fit-${_shareCardKind}-${_todayDateStr()}.png`;
 }
 function downloadPrImage(){
   const canvas = document.getElementById('prShareCanvas');
@@ -13357,7 +13370,7 @@ function downloadPrImage(){
     if(!blob) return;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = _prShareFileName();
+    a.href = url; a.download = _shareCardFileName();
     document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
   }, 'image/png');
@@ -13366,10 +13379,17 @@ function sharePrImage(){
   const canvas = document.getElementById('prShareCanvas');
   canvas.toBlob(async (blob) => {
     if(!blob) return;
-    const file = new File([blob], _prShareFileName(), { type: 'image/png' });
+    // Fix (multi-coach, mismo criterio que _drawPrShareCard): el título/texto
+    // del share nativo también tenía "CSL-Fit" fijo.
+    const bp = _brandProfile;
+    const brandName = (bp && (bp.brand_name || bp.full_name)) || 'CSL-Fit';
+    const { title, text } = _shareCardKind === 'semana'
+      ? { title: `Mi semana — ${brandName}`, text: `📊 Mi resumen de la semana con ${brandName}` }
+      : { title: `Nuevo PR — ${brandName}`, text: `🏆 Nuevo récord personal con ${brandName}` };
+    const file = new File([blob], _shareCardFileName(), { type: 'image/png' });
     if(navigator.canShare && navigator.canShare({ files: [file] })){
       try{
-        await navigator.share({ files: [file], title: 'Nuevo PR — CSL-Fit', text: '🏆 Nuevo récord personal con CSL-Fit' });
+        await navigator.share({ files: [file], title, text });
         return;
       }catch(e){
         if(e && e.name === 'AbortError') return; // el usuario canceló el share nativo del navegador
@@ -13377,6 +13397,83 @@ function sharePrImage(){
     }
     downloadPrImage();
   }, 'image/png');
+}
+
+/* ---------------- Resumen semanal para compartir ---------------- */
+// Mejora chica de experiencia del alumno (seguimos en esta línea mientras
+// el cobro multi-coach queda en stand by): mismo formato de tarjeta que
+// _drawPrShareCard, pero con el resumen de los últimos 7 días en vez de un
+// solo récord — disponible siempre desde el Home, no solo al lograr un PR.
+async function _getWeeklySummaryStats(userId){
+  const since = new Date(); since.setDate(since.getDate() - 6); since.setHours(0,0,0,0);
+  const [dates, scoresRes] = await Promise.all([
+    getRecentActivityDates(userId, 7),
+    sb.from('scores').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', since.toISOString()),
+  ]);
+  return { diasEntrenados: dates.size, resultadosCargados: scoresRes.count || 0 };
+}
+async function _drawWeeklySummaryCard(){
+  const canvas = document.getElementById('prShareCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const bp = _brandProfile;
+  const brandAccent = (bp && bp.brand_color) || '#CCFF00';
+  const brandName = ((bp && (bp.brand_name || bp.full_name)) || 'CSL-Fit').toUpperCase();
+  const brandHandle = (bp && bp.brand_handle) || '@luis_casali';
+  try{ await Promise.all([
+    document.fonts.load('800 38px "Barlow Condensed"'),
+    document.fonts.load('700 44px "Barlow Condensed"'),
+    document.fonts.load('800 150px "Barlow Condensed"'),
+  ]); }catch(e){}
+
+  const stats = await _getWeeklySummaryStats(currentUser.id);
+
+  ctx.fillStyle = '#0d0d0d';
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+
+  ctx.fillStyle = brandAccent;
+  ctx.font = '800 38px "Barlow Condensed", sans-serif';
+  ctx.fillText('📊 MI SEMANA DE ENTRENO', W/2, 160);
+
+  ctx.fillStyle = brandAccent;
+  ctx.font = '800 150px "Barlow Condensed", sans-serif';
+  ctx.fillText(String(stats.diasEntrenados), W/2, 400);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 44px "Barlow Condensed", sans-serif';
+  ctx.fillText(stats.diasEntrenados === 1 ? 'DÍA ENTRENADO' : 'DÍAS ENTRENADOS', W/2, 460);
+
+  ctx.fillStyle = brandAccent;
+  ctx.font = '800 110px "Barlow Condensed", sans-serif';
+  ctx.fillText(String(stats.resultadosCargados), W/2, 630);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 36px "Barlow Condensed", sans-serif';
+  ctx.fillText(stats.resultadosCargados === 1 ? 'RESULTADO CARGADO' : 'RESULTADOS CARGADOS', W/2, 680);
+
+  const nombre = (currentProfile && currentProfile.full_name) ? currentProfile.full_name : '';
+  if(nombre){
+    ctx.fillStyle = '#bbbbbb';
+    ctx.font = '500 34px "Barlow Condensed", sans-serif';
+    ctx.fillText(nombre, W/2, 750);
+  }
+
+  ctx.strokeStyle = brandAccent;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(W/2 - 100, H - 180);
+  ctx.lineTo(W/2 + 100, H - 180);
+  ctx.stroke();
+  ctx.fillStyle = brandAccent;
+  ctx.font = '800 48px "Barlow Condensed", sans-serif';
+  ctx.fillText(brandName, W/2, H - 110);
+  ctx.fillStyle = '#bbbbbb';
+  ctx.font = '500 28px "Barlow Condensed", sans-serif';
+  ctx.fillText(brandHandle, W/2, H - 65);
+}
+function shareWeeklySummary(){
+  _shareCardKind = 'semana';
+  _drawWeeklySummaryCard();
+  document.getElementById('prShareOverlay').style.display = 'flex';
 }
 
 function bestValue(entries, scoreType){
@@ -14469,6 +14566,8 @@ async function onLoggedIn(user){
     }
   }
   renderStreak(profile, user.id);
+  const shareWeekBtn = document.getElementById('homeShareWeekBtn');
+  if(shareWeekBtn) shareWeekBtn.style.display = (profile && profile.role === 'athlete') ? 'block' : 'none';
   document.getElementById('homeUserEmail').textContent = user.email;
   const wus = document.getElementById('weightUnitSelect'); if(wus) wus.value = currentWeightUnit;
   const wl = document.getElementById('rmWeightLabel'); if(wl) wl.textContent = `Peso (${currentWeightUnit})`;

@@ -43,6 +43,7 @@ node tests/push-notifications.js
 node tests/edit-scores-rm.js
 node tests/pr-share-card.js
 node tests/training-streak.js
+node tests/weekly-summary-card.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -89,6 +90,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **edit-scores-rm.js** — hoy, si te equivocás al cargar un peso o un tiempo, no hay forma de corregirlo: hay que borrar el registro entero y volver a cargarlo de cero. Se agrega "✎ editar" en Mis Máximos (RM) y en Scores, mismo patrón que `toggleEditAthleteName`/`saveAthleteName` en Mis Alumnos. Cubre que el input de RM abre con el valor ya convertido a la unidad de preferencia (kg/lb) y lo reconvierte a kg canónico al guardar, que el input de Scores edita el texto libre tal cual (sin reinterpretarlo), y que "Cancelar" no manda ningún update a la base.
 - **pr-share-card.js** — contenido gratis para la marca CSL-Fit: al lograr un PR de verdad (mismo criterio que ya dispara el toast "¡Nuevo récord!"), se genera una tarjeta visual de marca (canvas 1080x1080, negro/lima, Barlow Condensed — ver skill `csl-fit-brand`) lista para compartir o descargar. Cubre que un PR real de RM o Scores abre la tarjeta con el movimiento y el resultado correctos, que un guardado que NO es récord no la abre, que "Cerrar" la oculta, que "Descargar imagen" genera una descarga real del canvas, y que "Compartir" usa el Web Share API nativo del navegador cuando soporta archivos, cayendo a la descarga si no.
 - **training-streak.js** — racha de entrenamiento en el Home (días seguidos con actividad registrada, mismo criterio de "actividad" que `getLastActivityMap`). Cubre que la racha no se "rompe" si hoy todavía no se cargó nada (cuenta desde ayer), que un hueco de un día sí la corta, que es invisible para un coach, y que recién se muestra a partir de 2 días seguidos.
+- **weekly-summary-card.js** — resumen de la semana para compartir (mismo formato de tarjeta que compartir un PR, pero con días entrenados + resultados cargados de los últimos 7 días, disponible siempre desde el Home). Cubre que cuenta bien dentro de la ventana de 7 días, que usa la marca real del coach, que no pisa el flujo de compartir un PR real (archivo/título del share nativo siguen siendo distintos para cada tarjeta), y que el botón es invisible para un coach.
 
 ## Por qué existe esta carpeta
 
