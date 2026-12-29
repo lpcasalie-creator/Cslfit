@@ -1709,6 +1709,8 @@
         <option value="hero">Solo Hero WODs</option>
         <option value="custom">Solo Personalizados</option>
       </select>
+      <label style="margin-top:10px;">Buscar</label>
+      <input type="text" id="scoreSearch" placeholder="Ej: Back Squat, Fran..." oninput="renderScores()">
       <div id="scoreList" style="margin-top:10px;"></div>
     </div>
   </section>
@@ -13490,12 +13492,14 @@ function bestValue(entries, scoreType){
 let _scoresCache = [];
 async function renderScores(){
   const filter = document.getElementById('scoreFilter')?.value || 'all';
+  const search = (document.getElementById('scoreSearch')?.value || '').trim().toLowerCase();
   const { data } = await sb.from('scores').select('*')
     .eq('user_id', currentUser.id).order('created_at', {ascending:false});
   _scoresCache = data || [];
   let scores = _scoresCache;
   if(filter!=='all') scores = scores.filter(s=>s.category===filter);
-  if(!scores.length){ document.getElementById('scoreList').innerHTML=emptyStateHtml('Sin scores registrados.'); return; }
+  if(search) scores = scores.filter(s=>(s.name||'').toLowerCase().includes(search));
+  if(!scores.length){ document.getElementById('scoreList').innerHTML=emptyStateHtml(search ? 'No hay scores que coincidan con la búsqueda.' : 'Sin scores registrados.'); return; }
 
   // agrupar por nombre para marcar PR
   const byName = {};
