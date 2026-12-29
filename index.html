@@ -590,6 +590,12 @@
            renderStreak(). Oculto hasta tener al menos 2 días seguidos: con
            1 día no se siente todavía una "racha". -->
       <p id="homeStreak" style="display:none; margin-top:8px; font-weight:700; color:var(--lime);"></p>
+      <!-- Mejora chica (comparación con Hevy — "racha semanal, no solo
+           diaria"): research confirma que una racha semanal es
+           psicológicamente más sostenible para entrenamiento de fuerza que
+           una diaria estricta — complementa a homeStreak, no la reemplaza.
+           Ver renderWeekStreak()/_computeWeekStreak(). -->
+      <p id="homeWeekStreak" style="display:none; margin-top:4px; font-weight:700; color:var(--lime);"></p>
       <!-- Mejora chica de experiencia del alumno: resumen de la semana para
            compartir (ver shareWeeklySummary) — disponible siempre, no solo
            al lograr un récord. Mostrado/ocultado en onLoggedIn, igual que
@@ -10971,6 +10977,48 @@ async function renderStreak(profile, userId){
   }
 }
 
+// Mejora chica (comparación con Hevy — "racha semanal, no solo diaria"):
+// complementa a homeStreak (racha diaria), no la reemplaza. Una semana
+// "activa" es la que tiene al menos 2 días con actividad — mismo umbral
+// que ya usa homeStreak para considerar que algo "se siente" una racha,
+// no una coincidencia de un solo día. Misma lógica de "perdón" que
+// _computeStreakDays: la semana en curso (todavía sin terminar) nunca
+// rompe la racha si aún no llegó al umbral, simplemente no se cuenta
+// todavía — recién se evalúa la semana anterior ya cerrada.
+function _computeWeekStreak(dateSet, threshold){
+  threshold = threshold || 2;
+  const mondayOf = (d) => { const copy = new Date(d); copy.setDate(copy.getDate() - (copy.getDay()+6)%7); copy.setHours(0,0,0,0); return copy; };
+  const countWeek = (weekStart) => {
+    let n = 0;
+    for(let i=0; i<7; i++){ const d = new Date(weekStart); d.setDate(d.getDate()+i); if(dateSet.has(localDateStr(d))) n++; }
+    return n;
+  };
+  let cursor = mondayOf(new Date());
+  if(countWeek(cursor) < threshold) cursor.setDate(cursor.getDate() - 7);
+  let streak = 0;
+  while(countWeek(cursor) >= threshold){
+    streak++;
+    cursor.setDate(cursor.getDate() - 7);
+  }
+  return streak;
+}
+async function renderWeekStreak(profile, userId){
+  const el = document.getElementById('homeWeekStreak');
+  if(!el) return;
+  if(!profile || profile.role !== 'athlete'){ el.style.display = 'none'; return; }
+  // Margen más largo que homeStreak (60 días) — una racha de semanas
+  // sostenida en el tiempo necesita más historial para no cortarse sola
+  // por falta de datos, no por falta de actividad real.
+  const dates = await getRecentActivityDates(userId, 120);
+  const weeks = _computeWeekStreak(dates);
+  if(weeks >= 2){
+    el.style.display = 'block';
+    el.textContent = `📅 ${weeks} semanas seguidas entrenando`;
+  } else {
+    el.style.display = 'none';
+  }
+}
+
 const DOW_LABELS = ['L','M','M','J','V','S','D']; // semana arranca el lunes, como el resto de la app (ver generador de programas)
 async function renderActivityCalendar(profile, userId){
   const card = document.getElementById('homeActivityCalCard');
@@ -14720,6 +14768,7 @@ async function onLoggedIn(user){
     }
   }
   renderStreak(profile, user.id);
+  renderWeekStreak(profile, user.id);
   renderActivityCalendar(profile, user.id);
   const shareWeekBtn = document.getElementById('homeShareWeekBtn');
   if(shareWeekBtn) shareWeekBtn.style.display = (profile && profile.role === 'athlete') ? 'block' : 'none';
