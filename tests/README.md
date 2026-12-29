@@ -45,6 +45,7 @@ node tests/pr-share-card.js
 node tests/training-streak.js
 node tests/weekly-summary-card.js
 node tests/scores-search.js
+node tests/activity-calendar.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -93,6 +94,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **training-streak.js** — racha de entrenamiento en el Home (días seguidos con actividad registrada, mismo criterio de "actividad" que `getLastActivityMap`). Cubre que la racha no se "rompe" si hoy todavía no se cargó nada (cuenta desde ayer), que un hueco de un día sí la corta, que es invisible para un coach, y que recién se muestra a partir de 2 días seguidos.
 - **weekly-summary-card.js** — resumen de la semana para compartir (mismo formato de tarjeta que compartir un PR, pero con días entrenados + resultados cargados de los últimos 7 días, disponible siempre desde el Home). Cubre que cuenta bien dentro de la ventana de 7 días, que usa la marca real del coach, que no pisa el flujo de compartir un PR real (archivo/título del share nativo siguen siendo distintos para cada tarjeta), y que el botón es invisible para un coach.
 - **scores-search.js** — buscador por nombre en el historial de Scores (`#scoreSearch`), sumado al filtro de categoría que ya existía. Cubre que busca por substring sin importar mayúsculas/minúsculas, que se combina con el filtro de categoría (AND, no uno pisa al otro), que una búsqueda sin coincidencias avisa con un mensaje propio (distinto de "sin scores registrados"), y que vaciar el buscador vuelve a mostrar todo.
+- **activity-calendar.js** — calendario de actividad del mes en el Home (heatmap simple, misma definición de "actividad" que la racha/`getLastActivityMap`). Cubre que marca los días del mes con actividad registrada, que el día de hoy se resalta sin pisar la marca de "activo", que la semana se alinea arrancando en lunes, y que queda oculto para un coach.
 
 ## Por qué existe esta carpeta
 
