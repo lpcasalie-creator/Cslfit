@@ -11450,13 +11450,78 @@ async function renderActivityCalendar(profile, userId){
 // verlo. Solo lista a quien de verdad necesita atención (no a todos),
 // mismo criterio _readinessScore/_isLowReadiness que ya usa el ajuste
 // automático de volumen, para no inventar un segundo criterio paralelo.
+// Mejora chica (comparación con TrainingPeaks — "alerta de ramp rate"): si
+// el volumen (días con actividad) de la última semana YA CERRADA sube
+// mucho vs. el promedio de las semanas previas, es señal de progresión
+// demasiado rápida (riesgo de lesión) — se integra en la MISMA tarjeta de
+// alertas que ya usa el coach para readiness, no una tarjeta aparte.
+// La semana en curso se excluye a propósito (mismo motivo que
+// _computeWeekStreak: compararla sin haber terminado sería injusto).
+function _mondayOf(d){ const copy = new Date(d); copy.setDate(copy.getDate() - (copy.getDay()+6)%7); copy.setHours(0,0,0,0); return copy; }
+function _countActivityDaysPerWeek(dateSet, numWeeks){
+  const countWeek = (weekStart) => {
+    let n = 0;
+    for(let i=0; i<7; i++){ const d = new Date(weekStart); d.setDate(d.getDate()+i); if(dateSet.has(localDateStr(d))) n++; }
+    return n;
+  };
+  let cursor = _mondayOf(new Date());
+  cursor.setDate(cursor.getDate() - 7); // última semana ya cerrada
+  const counts = [];
+  for(let i=0; i<numWeeks; i++){
+    counts.unshift(countWeek(cursor));
+    cursor.setDate(cursor.getDate() - 7);
+  }
+  return counts; // de más vieja a más nueva (todas ya cerradas)
+}
+async function _getRampRateReasons(athleteIds){
+  const since = new Date(); since.setDate(since.getDate() - 42); // 6 semanas de margen
+  const sinceIso = since.toISOString();
+  const [body, skills, scores, wod, hyrox] = await Promise.all([
+    sb.from('body_entries').select('user_id, created_at').in('user_id', athleteIds).gte('created_at', sinceIso),
+    sb.from('skills_entries').select('user_id, created_at').in('user_id', athleteIds).gte('created_at', sinceIso),
+    sb.from('scores').select('user_id, created_at').in('user_id', athleteIds).gte('created_at', sinceIso),
+    sb.from('wod_notes').select('user_id, updated_at').in('user_id', athleteIds).gte('updated_at', sinceIso),
+    sb.from('hyrox_results').select('user_id, created_at').in('user_id', athleteIds).gte('created_at', sinceIso),
+  ]);
+  const datesByAthlete = {};
+  const consider = (rows, field) => (rows.data||[]).forEach(r=>{
+    (datesByAthlete[r.user_id] = datesByAthlete[r.user_id] || new Set()).add(localDateStr(new Date(r[field])));
+  });
+  consider(body, 'created_at');
+  consider(skills, 'created_at');
+  consider(scores, 'created_at');
+  consider(wod, 'updated_at');
+  consider(hyrox, 'created_at');
+  const reasons = {};
+  const oldestWeekMonday = _mondayOf(new Date());
+  oldestWeekMonday.setDate(oldestWeekMonday.getDate() - 7*5);
+  Object.keys(datesByAthlete).forEach(athleteId=>{
+    const dateSet = datesByAthlete[athleteId];
+    const counts = _countActivityDaysPerWeek(dateSet, 5);
+    // Necesita actividad real desde ANTES de empezar la ventana de 5
+    // semanas — si no, las semanas "vacías" de más atrás son solo falta de
+    // historial (el alumno recién empezó a usar la app), no una baja real
+    // de volumen, y comparar contra eso infla artificialmente el salto.
+    const earliestStr = Array.from(dateSet).sort()[0]; // 'YYYY-MM-DD': orden lexicográfico = orden cronológico
+    if(!earliestStr || earliestStr > localDateStr(oldestWeekMonday)) return;
+    const thisWeek = counts[counts.length-1];
+    const prevAvg = counts.slice(0,-1).reduce((a,b)=>a+b,0) / (counts.length-1);
+    if(prevAvg > 0 && thisWeek >= prevAvg*1.5 && thisWeek - prevAvg >= 2){
+      reasons[athleteId] = `subió el ritmo rápido (${thisWeek}d la semana pasada vs. ${prevAvg.toFixed(1)}d de promedio)`;
+    }
+  });
+  return reasons;
+}
 async function renderReadinessAlerts(athleteIds, athletes){
   const el = document.getElementById('readinessAlertsCard');
   if(!el) return;
   if(!athleteIds.length){ el.style.display = 'none'; return; }
   const since = new Date(); since.setDate(since.getDate()-7);
-  const { data } = await sb.from('readiness_checkins').select('*')
-    .in('user_id', athleteIds).gte('checkin_date', localDateStr(since)).order('checkin_date', {ascending:true});
+  const [{ data }, rampReasons] = await Promise.all([
+    sb.from('readiness_checkins').select('*')
+      .in('user_id', athleteIds).gte('checkin_date', localDateStr(since)).order('checkin_date', {ascending:true}),
+    _getRampRateReasons(athleteIds),
+  ]);
   const byAthlete = {};
   (data||[]).forEach(r=>{ (byAthlete[r.user_id]=byAthlete[r.user_id]||[]).push(r); });
 
@@ -11481,7 +11546,14 @@ async function renderReadinessAlerts(athleteIds, athletes){
       const recentAvg = rows.slice(mid).reduce((s,r)=>s+_readinessScore(r),0)/(rows.length-mid);
       if(prevAvg - recentAvg >= 0.75) reasons.push('readiness bajando esta semana');
     }
-    if(reasons.length) alerts.push({ name: nameMap[athleteId] || 'Alumno', reasons });
+    if(reasons.length) alerts.push({ athleteId, name: nameMap[athleteId] || 'Alumno', reasons });
+  });
+  // El ramp rate puede aplicar a un alumno sin ningún check-in de readiness
+  // también — pasada aparte, no solo dentro del forEach de arriba.
+  Object.keys(rampReasons).forEach(athleteId=>{
+    const existing = alerts.find(a=>a.athleteId === athleteId);
+    if(existing) existing.reasons.push(rampReasons[athleteId]);
+    else alerts.push({ athleteId, name: nameMap[athleteId] || 'Alumno', reasons: [rampReasons[athleteId]] });
   });
 
   if(!alerts.length){ el.style.display = 'none'; return; }
