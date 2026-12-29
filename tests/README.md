@@ -66,6 +66,7 @@ node tests/ramp-rate-alert.js
 node tests/consistency-league.js
 node tests/tv-mode.js
 node tests/pain-substitute.js
+node tests/hyrox-load-chart.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -135,6 +136,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **consistency-league.js** — "Liga de constancia" en Ranking (comparación con Duolingo): tarjeta SEPARADA del ranking de rendimiento que ya existía — esta ordena a los alumnos por días con actividad en los últimos 30 días, sin importar el rendimiento, así que entran todos aunque no hayan hecho el mismo WOD. Sin tabla ni columna nueva. Cubre el orden correcto con medallas para el top 3, que un alumno sin actividad aparece igual al final con 0d (no se excluye), y los 2 estados vacíos (sin alumnos, sin actividad de nadie).
 - **tv-mode.js** — modo "pantalla TV" en Ranking (comparación con Wodify): no inventa un "WOD del día" nuevo (CSL-Fit programa por alumno, no por clase) — reusa TAL CUAL el ranking que ya existe (`#rankingMovement`/`#rankingList`/`loadRanking()`), solo cambia el layout a pantalla completa con fuentes grandes y lo refresca solo cada 15s. Cubre que exige elegir un movimiento antes de poder entrar (si no, avisa con un toast), que al entrar muestra el nombre del movimiento en grande y mantiene el leaderboard con medallas intacto, y que salir limpia de verdad el intervalo de refresco (no sigue consultando a Supabase en segundo plano).
 - **pain-substitute.js** — botón "hoy me duele X" en WOD (comparación con Fitbod): 100% cliente, reusa `MOVEMENT_MUSCLE_GROUP` (la misma taxonomía del gráfico de distribución muscular) más una lista acotada y conservadora de movimientos de riesgo por zona (`PAIN_HIGH_RISK_MOVEMENTS`) — no es diagnóstico médico, solo evita sugerir del mismo grupo muscular algo que también cargue esa zona. Sin tabla ni consulta nueva a Supabase. Cubre el aviso cuando el movimiento elegido SÍ es de riesgo para la zona, el mensaje más suave cuando no lo es, que siempre exige elegir un movimiento primero, que las sugerencias nunca repiten el movimiento elegido ni otro de riesgo de esa zona, y que el descargo de salud está siempre presente.
+- **hyrox-load-chart.js** — gráfico de "carga acumulada" en HYROX (comparación con TrainingPeaks): sobre el programa asignado actual (mismo `cachedAssignment` que ya usa WOD) — días con actividad por semana, acumulados semana a semana, con bloques de fase (Base/Build/Peak-Taper, 60%/25%/15% del ciclo — una referencia general de periodización, no un cálculo oficial de HYROX). Dibuja con su propio canvas, sin reusar `drawLineChart()` (ese helper limpia y redibuja todo al tocar un punto, lo que borraría las bandas de fase). Sin tabla ni columna nueva. Cubre el mensaje claro sin programa asignado, que dibuja la línea de carga real cuando sí hay uno, y que la actividad de ANTES de que empezara el programa no se cuenta en el acumulado.
 
 ## Por qué existe esta carpeta
 

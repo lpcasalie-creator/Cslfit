@@ -1843,6 +1843,21 @@
       <canvas id="hyroxPftChart" width="460" height="200" style="width:100%; margin-top:10px;"></canvas>
     </div>
 
+    <!-- Mejora mediana (comparación con TrainingPeaks — "carga acumulada +
+         bloques de fase"): sobre el programa asignado actual (mismo
+         cachedAssignment/computeTodayProgramEntry que ya usa WOD) — sin
+         tabla ni columna nueva. Ver drawHyroxLoadChart(). -->
+    <div class="card" id="hyroxLoadCard">
+      <h3>Carga acumulada</h3>
+      <p class="muted" style="font-size:12px;">Días de entrenamiento acumulados semana a semana en tu programa actual, con bloques de fase de temporada (Base/Build/Peak — una referencia general de periodización, no un cálculo específico de HYROX).</p>
+      <canvas id="hyroxLoadChart" width="460" height="200" style="width:100%; margin-top:10px;"></canvas>
+      <div style="display:flex; gap:14px; margin-top:8px; font-size:11px; color:#999;">
+        <span><span style="display:inline-block; width:10px; height:10px; background:#8fd694; border-radius:2px; margin-right:4px;"></span>Base</span>
+        <span><span style="display:inline-block; width:10px; height:10px; background:#e8d16a; border-radius:2px; margin-right:4px;"></span>Build</span>
+        <span><span style="display:inline-block; width:10px; height:10px; background:#ff8c8c; border-radius:2px; margin-right:4px;"></span>Peak/Taper</span>
+      </div>
+    </div>
+
     <div class="card">
       <h3>Historial</h3>
       <div id="hyroxHistory" style="margin-top:10px;"></div>
@@ -2431,6 +2446,7 @@ function showView(id){
     // ambos caches carguen antes de dibujar, si no se dibujaría vacío.
     Promise.all([renderHyroxHistory(), renderHyroxStationHistory()]).then(drawHyroxStationChart);
     renderHyroxPftHistory();
+    drawHyroxLoadChart();
   }
   if(id==='messages') openMessagesView();
   if(id==='wod'){ loadTodayReadiness(); renderActiveProgramCard(); loadWod(); renderCrossfitHistory(); populatePainMovementSelect(); }
@@ -14697,6 +14713,77 @@ function drawHyroxChart(){
   const points = _hyroxHistCache.slice().reverse() // más antiguo -> más reciente
     .map(r=>({ label:r.race_date.slice(5), value: Math.round(r.total_seconds/60*10)/10 }));
   drawLineChart('hyroxChart', points, {unit:' min'});
+}
+
+// Mejora mediana (comparación con TrainingPeaks — "carga acumulada + bloques
+// de fase"): no reusa drawLineChart() a propósito — ese helper limpia y
+// redibuja todo el canvas al tocar un punto (tooltip), lo que borraría las
+// bandas de fase si se dibujaran encima. Dibuja todo acá, propio, en el
+// mismo orden que necesita (bandas primero, grilla y línea después).
+// "Carga" es días con actividad por semana (mismo criterio que
+// getLastActivityMap), acumulados semana a semana sobre el programa
+// asignado actual — sin tabla ni columna nueva en Supabase.
+async function drawHyroxLoadChart(){
+  const canvas = document.getElementById('hyroxLoadChart');
+  if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  if(!cachedAssignment || !cachedAssignment.program || !cachedAssignment.start_date){
+    ctx.fillStyle = '#777'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Sin programa activo asignado todavía.', W/2, H/2);
+    return;
+  }
+  const totalWeeks = cachedAssignment.program.weeks;
+  const start = new Date(cachedAssignment.start_date + 'T00:00:00');
+  const today = new Date(); today.setHours(0,0,0,0);
+  const daysSince = Math.max(0, Math.floor((today - start) / 86400000));
+  const dates = await getRecentActivityDates(currentUser.id, daysSince + 1);
+  const weeklyCount = new Array(totalWeeks).fill(0);
+  dates.forEach(d => {
+    const dayIdx = Math.floor((new Date(d+'T00:00:00') - start) / 86400000);
+    const weekIdx = Math.floor(dayIdx/7);
+    if(weekIdx >= 0 && weekIdx < totalWeeks) weeklyCount[weekIdx]++;
+  });
+  let running = 0;
+  const cumulative = weeklyCount.map(c => (running += c));
+
+  const pad = LINE_CHART_PAD;
+  const plotW = W-pad.l-pad.r, plotH = H-pad.t-pad.b;
+  const n = cumulative.length;
+  const x = i => n<=1 ? pad.l : pad.l + (i/(n-1))*plotW;
+  const maxVal = Math.max(1, cumulative[cumulative.length-1]);
+  const y = v => pad.t + plotH - (v/maxVal)*plotH;
+
+  // Bloques de fase: 60% Base / 25% Build / 15% Peak-Taper del ciclo —
+  // referencia general de periodización, no un cálculo oficial de HYROX.
+  const baseEnd = Math.round(totalWeeks*0.6), buildEnd = Math.round(totalWeeks*0.85);
+  const bandColor = (fromWeek, toWeek, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x(fromWeek), pad.t, x(toWeek)-x(fromWeek), plotH);
+  };
+  bandColor(0, baseEnd, 'rgba(143,214,148,0.14)');
+  bandColor(baseEnd, buildEnd, 'rgba(232,209,106,0.14)');
+  bandColor(buildEnd, totalWeeks-1, 'rgba(255,140,140,0.14)');
+
+  // grilla
+  ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 1;
+  for(let g=0; g<=2; g++){
+    const gy = pad.t + (plotH/2)*g;
+    ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(W-pad.r, gy); ctx.stroke();
+  }
+  ctx.fillStyle = '#777'; ctx.font = '10px sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText(String(maxVal), pad.l-6, pad.t+4);
+  ctx.fillText('0', pad.l-6, pad.t+plotH+4);
+
+  // línea de carga acumulada
+  ctx.strokeStyle = '#CCFF00'; ctx.lineWidth = 2.5; ctx.beginPath();
+  cumulative.forEach((v,i)=>{ const px=x(i), py=y(v); i===0?ctx.moveTo(px,py):ctx.lineTo(px,py); });
+  ctx.stroke();
+
+  ctx.fillStyle = '#777'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(`Semana 1`, x(0), H-6);
+  ctx.fillText(`Semana ${totalWeeks}`, x(n-1), H-6);
 }
 async function delHyroxResult(id){
   if(!confirmDelete('¿Borrar esta carrera? No se puede deshacer.')) return;
