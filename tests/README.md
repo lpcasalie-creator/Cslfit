@@ -47,6 +47,7 @@ node tests/weekly-summary-card.js
 node tests/scores-search.js
 node tests/activity-calendar.js
 node tests/last-value-autofill.js
+node tests/rest-timer.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -97,6 +98,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **scores-search.js** — buscador por nombre en el historial de Scores (`#scoreSearch`), sumado al filtro de categoría que ya existía. Cubre que busca por substring sin importar mayúsculas/minúsculas, que se combina con el filtro de categoría (AND, no uno pisa al otro), que una búsqueda sin coincidencias avisa con un mensaje propio (distinto de "sin scores registrados"), y que vaciar el buscador vuelve a mostrar todo.
 - **activity-calendar.js** — calendario de actividad del mes en el Home (heatmap simple, misma definición de "actividad" que la racha/`getLastActivityMap`). Cubre que marca los días del mes con actividad registrada, que el día de hoy se resalta sin pisar la marca de "activo", que la semana se alinea arrancando en lunes, y que queda oculto para un coach.
 - **last-value-autofill.js** — autocompletar el último registro al escribir un movimiento/WOD ya cargado antes, en RM y Scores (comparación con Strong/Hevy, pedido de Luis: "buscar mejoras visual/eficiente/práctica comparándonos con otras apps"). Cubre que RM precarga el peso convertido a la unidad de preferencia (kg/lb), que Scores precarga el resultado más reciente sin convertir (texto libre), que un movimiento nuevo no muestra pista ni toca nada, y que un valor que el atleta ya escribió nunca se pisa con la sugerencia.
+- **rest-timer.js** — timer de descanso automático tras guardar un RM o una carga máxima en Scores (comparación con Strong). Cubre la cuenta regresiva real hasta 0 (se oculta sola y dispara el aviso sonoro/vibración ya existente del Timer principal), que "Saltar" la corta antes de tiempo, que guardar un RM o un score de tipo carga la dispara pero uno de tiempo/rondas no (un WOD ya terminado no se "descansa" después), y que solo corre uno a la vez.
 
 ## Por qué existe esta carpeta
 
