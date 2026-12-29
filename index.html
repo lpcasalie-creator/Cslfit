@@ -352,6 +352,24 @@
   @keyframes milestonePop{ from{ transform:scale(.6); opacity:0; } to{ transform:scale(1); opacity:1; } }
   @keyframes milestoneFade{ 0%,70%{ opacity:1; } 100%{ opacity:0; } }
 
+  /* Mejora mediana (comparación con Wodify — "modo pantalla TV", WOD del día
+     + leaderboard en vivo): en vez de inventar un concepto nuevo de "WOD
+     único del día" (la programación de CSL-Fit es por programa/alumno, no
+     una clase compartida), reusa TAL CUAL el Ranking que ya existe —
+     #rankingMovement/#rankingList, mismo loadRanking() — solo cambia el
+     layout a pantalla completa y gran tamaño, y lo refresca solo. Ver
+     enterTvMode()/exitTvMode(). */
+  body.tv-mode .topbar, body.tv-mode .tabbar, body.tv-mode .subnav{ display:none !important; }
+  body.tv-mode main{ max-width:none; padding:40px; }
+  body.tv-mode #consistencyLeagueCard{ display:none; } /* la liga de constancia no entra en el modo TV, solo el ranking de WOD */
+  body.tv-mode #rankingTvHeader{ display:flex; }
+  body.tv-mode #rankingCard{ font-size:1.8em; padding:32px; }
+  body.tv-mode #rankingCard > h2, body.tv-mode #rankingCard label, body.tv-mode #rankingCard select,
+  body.tv-mode #rankingCard > p.muted, body.tv-mode #rankingCard > button{ display:none; }
+  body.tv-mode #rankingList .score-item{ font-size:1.2em; padding:18px 0; }
+  #tvExitBtn{ display:none; position:fixed; top:16px; right:16px; z-index:9999; }
+  body.tv-mode #tvExitBtn{ display:block; }
+
   .spinner{ width:26px; height:26px; margin:0 auto 10px; border:3px solid var(--border); border-top-color:var(--lime); border-radius:50%; animation:spin .7s linear infinite; }
   .spinner-inline{ display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-2px; border:2px solid var(--border); border-top-color:var(--lime); border-radius:50%; animation:spin .7s linear infinite; }
   @keyframes spin{ to{ transform:rotate(360deg); } }
@@ -1474,13 +1492,19 @@
   <!-- RANKING (puntos bajos — coaching: comparación entre alumnos del mismo
        coach, motor de competencia sana que faltaba) -->
   <section id="ranking" class="view">
-    <div class="card">
+    <div class="card" id="rankingCard">
+      <div id="rankingTvHeader" style="display:none; align-items:center; justify-content:space-between; margin-bottom:16px;">
+        <h2 id="rankingTvMovementName" style="margin:0;"></h2>
+      </div>
       <h2>Ranking del grupo</h2>
       <p class="muted">Compara a tus alumnos en un mismo WOD benchmark o levantamiento — elige de la lista de nombres que ya usaron.</p>
       <label>WOD / Movimiento</label>
       <select id="rankingMovement" onchange="loadRanking()">
         <option value="">— Elige uno —</option>
       </select>
+      <!-- Mejora mediana (comparación con Wodify — "modo pantalla TV"): ver
+           enterTvMode(). Reusa este mismo ranking, solo cambia el layout. -->
+      <button type="button" class="btn small secondary" onclick="enterTvMode()" style="margin-top:8px;">📺 Modo TV</button>
       <div id="rankingList" style="margin-top:14px;"></div>
     </div>
 
@@ -1490,12 +1514,13 @@
          ASISTENCIA (días con actividad en los últimos 30 días), mismo
          criterio de "actividad" que getLastActivityMap. Ver
          renderConsistencyLeague(). -->
-    <div class="card">
+    <div class="card" id="consistencyLeagueCard">
       <h2>Liga de constancia (30 días)</h2>
       <p class="muted">Quién entrenó más días, sin importar el rendimiento.</p>
       <div id="consistencyLeagueList" style="margin-top:14px;"></div>
     </div>
   </section>
+  <button type="button" id="tvExitBtn" class="btn small secondary" onclick="exitTvMode()">Salir del modo TV</button>
 
   <!-- MOVIMIENTOS -->
   <section id="mov" class="view">
@@ -11895,6 +11920,8 @@ async function populateRankingMovements(){
 async function loadRanking(){
   const nombre = document.getElementById('rankingMovement').value;
   const el = document.getElementById('rankingList');
+  const tvName = document.getElementById('rankingTvMovementName');
+  if(tvName) tvName.textContent = nombre || '';
   if(!nombre){ el.innerHTML = ''; return; }
   el.innerHTML = '<p class="muted" style="text-align:center;"><span class="spinner-inline" aria-hidden="true"></span>Cargando ranking...</p>';
   const { data: athletes } = await sb.from('profiles').select('id, full_name').eq('role','athlete').eq('coach_id', currentUser.id);
@@ -11941,6 +11968,25 @@ async function loadRanking(){
       <span>${medallas[i]||`${i+1}.`} <b>${escapeHtml(r.nombre)}</b> <span class="muted">(${(r.date||'').slice(0,10)})</span></span>
       <b style="color:${i===0?'var(--lime)':'var(--white)'};">${scoreType==='time' ? fmt(r.v) : escapeHtml(r.result)}</b>
     </div>`).join('');
+}
+
+// Mejora mediana (comparación con Wodify — "modo pantalla TV"): no agrega
+// ninguna pantalla ni dato nuevo, solo cambia el layout del Ranking que ya
+// existe a pantalla completa y lo refresca solo cada 15s (leaderboard "en
+// vivo" mientras los alumnos van cargando resultados desde el celular
+// durante la clase). Ver el bloque CSS `body.tv-mode` para el layout.
+let _tvModeInterval = null;
+function enterTvMode(){
+  if(!document.getElementById('rankingMovement').value){
+    toast('Elige primero un WOD/movimiento para mostrar.');
+    return;
+  }
+  document.body.classList.add('tv-mode');
+  _tvModeInterval = setInterval(loadRanking, 15000);
+}
+function exitTvMode(){
+  document.body.classList.remove('tv-mode');
+  if(_tvModeInterval){ clearInterval(_tvModeInterval); _tvModeInterval = null; }
 }
 
 // Mejora chica (comparación con Duolingo — "liga de constancia semanal"):
