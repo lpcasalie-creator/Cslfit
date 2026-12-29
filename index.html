@@ -1011,6 +1011,21 @@
         <div id="rmRestTimerDisplay" style="font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:36px; color:var(--lime);"></div>
         <button class="btn small secondary" style="margin-top:8px;" onclick="skipRestTimer()">Saltar</button>
       </div>
+      <!-- Mejora chica (comparación con Fitbod/Freeletics — "ajuste de
+           carga sugerido según esfuerzo"): al guardar, pregunta cómo se
+           sintió el peso. Se guarda en scores.effort (columna nueva,
+           pendiente de que Luis la agregue — SQL en el comentario de
+           refreshRmByMovement()) — hasta entonces, el update falla en
+           silencio y la tarjeta simplemente no vuelve a aparecer con
+           sugerencia, sin romper nada más. Ver saveRM()/setRmEffort(). -->
+      <div class="card" id="rmEffortCard" style="display:none; margin-top:10px; text-align:center;">
+        <p class="muted" style="font-size:12px;">¿Cómo se sintió este peso?</p>
+        <div style="display:flex; gap:8px; justify-content:center; margin-top:8px; flex-wrap:wrap;">
+          <button class="btn small secondary" onclick="setRmEffort('facil')">😌 Me sobraron reps</button>
+          <button class="btn small secondary" onclick="setRmEffort('justo')">👍 Justo</button>
+          <button class="btn small secondary" onclick="setRmEffort('duro')">😓 Al límite</button>
+        </div>
+      </div>
     </div>
 
     <div class="card">
@@ -1803,6 +1818,18 @@
         <p class="muted" style="font-size:12px; text-transform:uppercase; letter-spacing:.05em;">Descanso</p>
         <div id="scoreRestTimerDisplay" style="font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:36px; color:var(--lime);"></div>
         <button class="btn small secondary" style="margin-top:8px;" onclick="skipRestTimer()">Saltar</button>
+      </div>
+      <!-- Mejora chica (comparación con Fitbod/Freeletics — "ajuste de
+           carga sugerido según esfuerzo"): mismo criterio que rmEffortCard,
+           solo para scores tipo carga (igual que el rest timer de arriba).
+           Ver saveScore()/setScoreEffort(). -->
+      <div class="card" id="scoreEffortCard" style="display:none; margin-top:10px; text-align:center;">
+        <p class="muted" style="font-size:12px;">¿Cómo se sintió este peso?</p>
+        <div style="display:flex; gap:8px; justify-content:center; margin-top:8px; flex-wrap:wrap;">
+          <button class="btn small secondary" onclick="setScoreEffort('facil')">😌 Me sobraron reps</button>
+          <button class="btn small secondary" onclick="setScoreEffort('justo')">👍 Justo</button>
+          <button class="btn small secondary" onclick="setScoreEffort('duro')">😓 Al límite</button>
+        </div>
       </div>
     </div>
     <div class="card">
@@ -3789,9 +3816,15 @@ async function saveRM(btn){
   btn.textContent = 'Guardando...';
   // Se captura ANTES del insert — mismo criterio que saveScore/_esNuevoPR.
   const prevRMs = _rmHistCache.filter(h=>h.movement===movement).map(h=>h.rm);
+  // Mejora chica (comparación con Fitbod/Freeletics — "ajuste de carga
+  // sugerido según esfuerzo"): se genera el id acá mismo (en vez de
+  // .insert().select().single()) para no cambiar la forma del insert que
+  // ya usan ~35 mocks de test existentes — el id explícito es tan válido
+  // como el default server-side de la columna.
+  const newScoreId = crypto.randomUUID();
   try{
     const { error } = await sb.from('scores').insert({
-      user_id: currentUser.id, name: movement, result: String(lastRM), category:'custom', score_type:'load'
+      id: newScoreId, user_id: currentUser.id, name: movement, result: String(lastRM), category:'custom', score_type:'load'
     });
     if(error){ toast('Error al guardar: '+error.message, 'error'); return; }
     if(prevRMs.length && lastRM > Math.max(...prevRMs)){
@@ -3801,6 +3834,7 @@ async function saveRM(btn){
       _showPrShareCard(movement, fmtWeight(Number(lastRM)));
     }
     startRestTimer('rm');
+    _showRmEffortCard(newScoreId);
     await renderRMHistory();
     await populateRMChartMovements();
     await renderScores(); // el mismo registro también vive en la lista de Scores
@@ -3924,6 +3958,20 @@ async function refreshRmByMovement(){
     if(!isNaN(v)) byMovement[_normalizeMovementName(s.name)] = v; // ascendente: el último pisa, queda el vigente
   });
   _rmByMovementCache = byMovement;
+  // Mejora chica (comparación con Fitbod/Freeletics — "ajuste de carga
+  // sugerido según esfuerzo"): consulta APARTE de la de arriba a propósito
+  // — scores.effort es una columna nueva, pendiente de que Luis la agregue:
+  //   alter table scores add column effort text;
+  // Hasta entonces esta consulta falla sola, sin tocar _rmByMovementCache
+  // ni el autocompletar de peso que ya funciona (si fuera el mismo select,
+  // un error acá tumbaría también la caché que ya anda bien).
+  const { data: effortData, error: effortError } = await sb.from('scores').select('name, effort, created_at')
+    .eq('user_id', currentUser.id).eq('score_type', 'load').order('created_at', {ascending:true});
+  const effortByMovement = {};
+  if(!effortError){
+    (effortData||[]).forEach(s=>{ if(s.effort) effortByMovement[_normalizeMovementName(s.name)] = s.effort; });
+  }
+  _rmEffortByMovementCache = effortByMovement;
 }
 // Mejora chica de experiencia del alumno (comparación con Strong/Hevy —
 // "autocompletar el último registro"): al escribir un movimiento ya
@@ -3935,12 +3983,55 @@ async function refreshRmByMovement(){
 function onRmMovementInput(){
   const hint = document.getElementById('rmMovementHint');
   const weightInput = document.getElementById('rmWeight');
-  const kg = _rmByMovementCache[_normalizeMovementName(document.getElementById('rmMovement').value)];
+  const norm = _normalizeMovementName(document.getElementById('rmMovement').value);
+  const kg = _rmByMovementCache[norm];
   if(kg === undefined){ hint.style.display = 'none'; return; }
   const val = kgToWeightInputVal(kg);
-  hint.textContent = `Último registro: ${val} ${currentWeightUnit}`;
+  hint.textContent = `Último registro: ${val} ${currentWeightUnit}${_effortSuggestionText(_rmEffortByMovementCache[norm])}`;
   hint.style.display = 'block';
   if(!weightInput.value) weightInput.value = val;
+}
+// Mejora chica (comparación con Fitbod/Freeletics — "ajuste de carga
+// sugerido según esfuerzo"): sugerencia CUALITATIVA ("un poco más/menos de
+// peso"), no un número preciso — una fórmula de "+5%" sin datos reales de
+// cuánto le costó de verdad sería una falsa precisión. Compartida entre RM
+// y Scores (mismo criterio, mismos 3 valores posibles).
+function _effortSuggestionText(effort){
+  if(effort === 'facil') return ' · la última vez te sobraron reps — probá con un poco más de peso';
+  if(effort === 'duro') return ' · la última vez te costó mucho — probá con un poco menos de peso';
+  return '';
+}
+let _rmEffortByMovementCache = {}; // nombre normalizado -> último effort ('facil'|'justo'|'duro')
+// Columna nueva (scores.effort) — pendiente de que Luis la agregue en
+// Supabase (SQL en el comentario de refreshRmByMovement()). Hasta entonces
+// este update falla en silencio: no rompe nada más, solo no queda guardada
+// la sugerencia para la próxima vez. Compartida entre RM y Scores.
+async function _setScoreEffort(cardId, scoreIdRef, effort){
+  const card = document.getElementById(cardId);
+  const scoreId = scoreIdRef.id;
+  scoreIdRef.id = null;
+  if(card) card.style.display = 'none';
+  if(!scoreId) return;
+  const { error } = await sb.from('scores').update({ effort }).eq('id', scoreId);
+  if(!error) toast('Gracias — lo vamos a tener en cuenta la próxima vez.', 'success');
+}
+const _rmEffortScoreIdRef = { id: null };
+function _showRmEffortCard(scoreId){
+  _rmEffortScoreIdRef.id = scoreId;
+  const card = document.getElementById('rmEffortCard');
+  if(card) card.style.display = 'block';
+}
+async function setRmEffort(effort){
+  await _setScoreEffort('rmEffortCard', _rmEffortScoreIdRef, effort);
+}
+const _scoreEffortScoreIdRef = { id: null };
+function _showScoreEffortCard(scoreId){
+  _scoreEffortScoreIdRef.id = scoreId;
+  const card = document.getElementById('scoreEffortCard');
+  if(card) card.style.display = 'block';
+}
+async function setScoreEffort(effort){
+  await _setScoreEffort('scoreEffortCard', _scoreEffortScoreIdRef, effort);
 }
 async function setPctValue(name, field, val){
   _pctDataCache[name] = _pctDataCache[name] || {};
@@ -13730,9 +13821,10 @@ async function saveScore(btn){
   // Se captura ANTES del insert — _esNuevoPR necesita comparar contra lo que
   // ya existía, no contra la lista recién actualizada.
   const prevEntries = _scoresCache.filter(s=>s.name===name);
+  const newScoreId = crypto.randomUUID();
   try{
     const { error } = await sb.from('scores').insert({
-      user_id: currentUser.id, name, result, category:cat, score_type:scoreType
+      id: newScoreId, user_id: currentUser.id, name, result, category:cat, score_type:scoreType
     });
     if(error){ toast('Error al guardar: '+error.message, 'error'); return; }
     document.getElementById('scoreName').value='';
@@ -13745,7 +13837,7 @@ async function saveScore(btn){
     }
     // Solo tiene sentido para una carga máxima (otro intento de la misma
     // serie) — un WOD con tiempo/rondas ya terminado no se "descansa" después.
-    if(scoreType === 'load') startRestTimer('score');
+    if(scoreType === 'load'){ startRestTimer('score'); _showScoreEffortCard(newScoreId); }
     await renderScores();
     await populateScoreChartMovements();
   } finally {
@@ -13999,7 +14091,10 @@ function onScoreNameInput(){
   const norm = _normalizeMovementName(document.getElementById('scoreName').value);
   const match = norm ? _scoresCache.find(s => _normalizeMovementName(s.name) === norm) : null;
   if(!match){ hint.style.display = 'none'; return; }
-  hint.textContent = `Último registro: ${match.result}`;
+  // _effortSuggestionText solo tiene sentido para una carga máxima (mismo
+  // criterio que el rest timer/la tarjeta de esfuerzo — un tiempo de WOD no
+  // se "sube o baja de peso").
+  hint.textContent = `Último registro: ${match.result}${match.score_type==='load' ? _effortSuggestionText(match.effort) : ''}`;
   hint.style.display = 'block';
   if(!resultInput.value) resultInput.value = match.result;
 }
