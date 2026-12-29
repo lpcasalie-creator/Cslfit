@@ -970,6 +970,14 @@
       <h3 id="rmResult" style="margin-top:14px; color:var(--lime); font-size:24px;"></h3>
       <p class="muted" id="rmResultCarga" style="font-size:12px;"></p>
       <button class="btn secondary" id="rmSaveBtn" style="display:none;" onclick="saveRM(this)">Guardar en historial</button>
+      <!-- Mejora chica (comparación con Strong — "timer de descanso
+           automático"): arranca solo al guardar, sin que el atleta tenga que
+           ir a la vista Timer aparte. Ver startRestTimer(). -->
+      <div class="card" id="rmRestTimerCard" style="display:none; margin-top:10px; text-align:center;">
+        <p class="muted" style="font-size:12px; text-transform:uppercase; letter-spacing:.05em;">Descanso</p>
+        <div id="rmRestTimerDisplay" style="font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:36px; color:var(--lime);"></div>
+        <button class="btn small secondary" style="margin-top:8px;" onclick="skipRestTimer()">Saltar</button>
+      </div>
     </div>
 
     <div class="card">
@@ -1764,6 +1772,15 @@
       <label id="scoreResultLabel">Resultado</label>
       <input type="text" id="scoreResult" placeholder="Ej: 4:32, 140kg, 12 rounds + 5 reps...">
       <button class="btn" onclick="saveScore(this)">Guardar score</button>
+      <!-- Mejora chica (comparación con Strong — "timer de descanso
+           automático"): solo tiene sentido para una carga máxima (otro
+           intento de la misma serie), no para un WOD con tiempo/rondas ya
+           terminado — ver el guard por scoreType en saveScore(). -->
+      <div class="card" id="scoreRestTimerCard" style="display:none; margin-top:10px; text-align:center;">
+        <p class="muted" style="font-size:12px; text-transform:uppercase; letter-spacing:.05em;">Descanso</p>
+        <div id="scoreRestTimerDisplay" style="font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:36px; color:var(--lime);"></div>
+        <button class="btn small secondary" style="margin-top:8px;" onclick="skipRestTimer()">Saltar</button>
+      </div>
     </div>
     <div class="card">
       <h3>Progreso</h3>
@@ -2891,6 +2908,51 @@ function timerBeep(){
     osc.start(ctx.currentTime); osc.stop(ctx.currentTime+0.15);
   }catch(e){ /* audio no disponible */ }
 }
+// Mejora chica de experiencia del alumno (comparación con Strong —
+// "timer de descanso automático tras guardar un resultado"): arranca
+// solo, sin pasar por la vista Timer aparte. Reusa fmt()/timerAlert() del
+// timer principal para no duplicar el formato mm:ss ni el sonido de
+// aviso. Solo puede correr uno a la vez (si ya había uno corriendo en RM
+// y el atleta guarda otro en Scores, el nuevo reemplaza al anterior —
+// en la práctica solo se está descansando de un lifting a la vez).
+const REST_TIMER_DEFAULT_SECONDS = 90;
+let _restTimerInterval = null;
+let _restTimerActiveKey = null;
+function _restTimerIds(key){
+  return key === 'rm'
+    ? { card: 'rmRestTimerCard', display: 'rmRestTimerDisplay' }
+    : { card: 'scoreRestTimerCard', display: 'scoreRestTimerDisplay' };
+}
+function startRestTimer(key, seconds){
+  stopRestTimer();
+  const { card, display } = _restTimerIds(key);
+  const cardEl = document.getElementById(card), displayEl = document.getElementById(display);
+  if(!cardEl || !displayEl) return;
+  _restTimerActiveKey = key;
+  let secondsLeft = seconds || REST_TIMER_DEFAULT_SECONDS;
+  cardEl.style.display = 'block';
+  displayEl.textContent = fmt(secondsLeft);
+  try{ _timerGetAudioCtx(); }catch(e){ /* audio no disponible — el timer sigue funcionando igual */ }
+  _restTimerInterval = setInterval(()=>{
+    secondsLeft--;
+    if(secondsLeft <= 0){
+      stopRestTimer();
+      timerAlert();
+      return;
+    }
+    displayEl.textContent = fmt(secondsLeft);
+  }, 1000);
+}
+function stopRestTimer(){
+  if(_restTimerInterval){ clearInterval(_restTimerInterval); _restTimerInterval = null; }
+  if(_restTimerActiveKey){
+    const { card } = _restTimerIds(_restTimerActiveKey);
+    const cardEl = document.getElementById(card);
+    if(cardEl) cardEl.style.display = 'none';
+  }
+  _restTimerActiveKey = null;
+}
+function skipRestTimer(){ stopRestTimer(); }
 function _timerUpdateEmomStatus(){
   const statusEl = document.getElementById('timerStatus');
   statusEl.textContent = `Set ${timerEmom.round}/${timerEmom.totalRounds} · ${timerEmom.phase==='trabajo' ? 'TRABAJO' : 'DESCANSO'}`;
@@ -3678,6 +3740,7 @@ async function saveRM(btn){
       _postToCommunityFeed('rm', `${movement} 1RM — ${Number(lastRM).toFixed(1)} kg`);
       _showPrShareCard(movement, fmtWeight(Number(lastRM)));
     }
+    startRestTimer('rm');
     await renderRMHistory();
     await populateRMChartMovements();
     await renderScores(); // el mismo registro también vive en la lista de Scores
@@ -13429,6 +13492,9 @@ async function saveScore(btn){
       _postToCommunityFeed('score', `${name} — ${result}`);
       _showPrShareCard(name, result);
     }
+    // Solo tiene sentido para una carga máxima (otro intento de la misma
+    // serie) — un WOD con tiempo/rondas ya terminado no se "descansa" después.
+    if(scoreType === 'load') startRestTimer('score');
     await renderScores();
     await populateScoreChartMovements();
   } finally {
