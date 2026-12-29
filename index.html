@@ -913,6 +913,29 @@
       <h2>Tu programa <span class="badge" id="activeProgramBadge"></span></h2>
       <div id="activeProgramContent"></div>
     </div>
+    <!-- Mejora mediana (comparación con Fitbod — "sustitución de movimiento
+         sugerida"): reusa MOVEMENT_MUSCLE_GROUP (la misma taxonomía del
+         gráfico de distribución muscular del Home) para sugerir
+         alternativas del mismo grupo muscular que no estén en la lista de
+         movimientos de riesgo para la zona elegida. Ver
+         renderMovementSubstitute(). 100% cliente, sin consulta a Supabase. -->
+    <div class="card" id="painSubstituteCard">
+      <h2>¿Hoy te duele algo?</h2>
+      <p class="muted">Elige dónde te duele y qué movimiento te preocupa — te sugerimos alternativas del mismo grupo muscular.</p>
+      <label>Zona</label>
+      <select id="painArea">
+        <option value="Hombro">Hombro</option>
+        <option value="Rodilla">Rodilla</option>
+        <option value="Espalda baja (lumbar)">Espalda baja (lumbar)</option>
+        <option value="Muñeca">Muñeca</option>
+      </select>
+      <label>Movimiento</label>
+      <select id="painMovement">
+        <option value="">— Elige uno —</option>
+      </select>
+      <button class="btn small secondary" style="margin-top:8px;" onclick="renderMovementSubstitute()">Ver alternativas</button>
+      <div id="painSubstituteResult" style="margin-top:10px;"></div>
+    </div>
     <div class="card" id="crossfitHistoryCard">
       <h2>Historial CrossFit</h2>
       <p class="muted" style="font-size:12px;">Programa → Semana → Día → Resultado</p>
@@ -2332,7 +2355,7 @@ function showView(id){
     renderHyroxPftHistory();
   }
   if(id==='messages') openMessagesView();
-  if(id==='wod'){ loadTodayReadiness(); renderActiveProgramCard(); loadWod(); renderCrossfitHistory(); }
+  if(id==='wod'){ loadTodayReadiness(); renderActiveProgramCard(); loadWod(); renderCrossfitHistory(); populatePainMovementSelect(); }
   if(id==='prog'){
     const isCoach = currentProfile && currentProfile.role==='coach';
     // Fix (puntos bajos — producto): un plan "solo seguimiento" ahora SÍ puede
@@ -12344,6 +12367,58 @@ const MUSCLE_GROUP_COLORS = {
   'Piernas':'#8fd694', 'Espalda':'#7ec8e3', 'Pecho':'#e8a0a0', 'Hombros':'#e8d16a',
   'Core':'#c9a0e8', 'Cardio':'#bbbbbb', 'Cuerpo completo':'#CCFF00',
 };
+
+// Mejora mediana (comparación con Fitbod — "botón hoy me duele X, sustitución
+// de movimiento sugerida"): lista acotada y conservadora de movimientos que
+// suelen cargar cada zona — no es un diagnóstico médico, solo señala qué
+// movimientos del grupo muscular correspondiente conviene evitar hoy. La
+// alternativa sugerida sale del mismo MOVEMENT_MUSCLE_GROUP (mismo grupo
+// muscular, pero fuera de esta lista de riesgo).
+const PAIN_HIGH_RISK_MOVEMENTS = {
+  'Hombro': ['Strict Handstand Push-up','Kipping HSPU','Deficit HSPU','Handstand Hold','Handstand Walk','Press to Handstand','Wall Walk','Pike Push-up',
+    'Push Press','Push Jerk','Split Jerk','Power Jerk','Strict Press (Shoulder Press)','Behind-the-Neck Snatch/Jerk',
+    'Snatch','Power Snatch','Muscle Snatch','Hang Snatch','Hang Power Snatch','Snatch Pull','Snatch Balance','Overhead Squat','Overhead Lunge','Overhead Carry',
+    'Strict Muscle-up','Kipping Muscle-up','Ring Muscle-up','Bar Muscle-up','Kipping Pull-up','Butterfly Pull-up','Chest-to-Bar Pull-up'],
+  'Rodilla': ['Box Jump','Box Jump-Over','Box Step-up','Broad Jump','Burpee Box Jump-Over','Burpee Broad Jump',
+    'Pistol (Single-Leg Squat)','Walking Lunge','Reverse Lunge','Overhead Lunge','Bulgarian Split Squat','Sandbag Lunges',
+    'Back Squat','Front Squat','Overhead Squat','Squat Clean','Squat Clean Thruster','Hang Squat Clean'],
+  'Espalda baja (lumbar)': ['Deadlift','Sumo Deadlift','Romanian Deadlift','Stiff-Legged Deadlift','Good Morning','Sumo Deadlift High Pull',
+    'Clean Pull','Snatch Pull','GHD Sit-up','Back Extension','Hip Extension','Clean and Jerk','Squat Clean','Thruster','Bear Complex'],
+  'Muñeca': ['Push-up','Hand-Release Push-up','Deficit Push-up','Strict Handstand Push-up','Kipping HSPU','Deficit HSPU',
+    'Front Squat','Clean','Power Clean','Hang Clean','Hang Power Clean','Squat Clean','Hang Squat Clean','Clean and Jerk',
+    'Bar Muscle-up','Ring Muscle-up','Handstand Walk','Handstand Hold'],
+};
+function populatePainMovementSelect(){
+  const sel = document.getElementById('painMovement');
+  if(!sel || sel.options.length > 1) return; // ya poblado — es una taxonomía estática, no hace falta repetirlo
+  const valorPrevio = sel.value;
+  const nombres = Object.keys(MOVEMENT_MUSCLE_GROUP).sort((a,b)=>a.localeCompare(b,'es'));
+  sel.innerHTML = '<option value="">— Elige uno —</option>' + nombres.map(n=>`<option value="${escapeHtml(n)}" ${n===valorPrevio?'selected':''}>${escapeHtml(n)}</option>`).join('');
+}
+function _getMovementSubstitutes(movementName, painArea){
+  const grupo = MOVEMENT_MUSCLE_GROUP[movementName];
+  if(!grupo) return { grupo: null, flagged: false, substitutes: [] };
+  const riesgo = new Set(PAIN_HIGH_RISK_MOVEMENTS[painArea] || []);
+  const substitutes = Object.keys(MOVEMENT_MUSCLE_GROUP)
+    .filter(m => m !== movementName && MOVEMENT_MUSCLE_GROUP[m] === grupo && !riesgo.has(m))
+    .slice(0, 4);
+  return { grupo, flagged: riesgo.has(movementName), substitutes };
+}
+function renderMovementSubstitute(){
+  const movementName = document.getElementById('painMovement').value;
+  const painArea = document.getElementById('painArea').value;
+  const el = document.getElementById('painSubstituteResult');
+  if(!movementName){ el.innerHTML = '<p class="muted">Elige primero un movimiento.</p>'; return; }
+  const { grupo, flagged, substitutes } = _getMovementSubstitutes(movementName, painArea);
+  if(!grupo){ el.innerHTML = '<p class="muted">No tenemos ese movimiento clasificado todavía — consultá directo con tu coach.</p>'; return; }
+  const intro = flagged
+    ? `<b>${escapeHtml(movementName)}</b> suele cargar ${escapeHtml(painArea).toLowerCase()} — `
+    : `<b>${escapeHtml(movementName)}</b> no suele ser de los movimientos que más cargan ${escapeHtml(painArea).toLowerCase()}, pero si igual te complica, `;
+  const lista = substitutes.length
+    ? `probá con: ${substitutes.map(escapeHtml).join(', ')} (mismo grupo muscular: ${escapeHtml(grupo)}).`
+    : `no encontramos otra alternativa clara del mismo grupo muscular (${escapeHtml(grupo)}) en la app — consultá directo con tu coach.`;
+  el.innerHTML = `<p>${intro}${lista}</p><p class="muted" style="font-size:11px; margin-top:6px;">Esto es solo una sugerencia general, no reemplaza la evaluación de un profesional de salud — si el dolor persiste, consultá.</p>`;
+}
 
 // Mejora chica de experiencia del alumno (comparación con Hevy — "gráfico
 // de distribución muscular"): reusa MOVEMENT_MUSCLE_GROUP (la misma
