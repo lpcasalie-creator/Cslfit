@@ -362,6 +362,15 @@
     width:16px; height:16px; display:block; margin:0 auto 4px;
     fill:none; stroke:var(--gray-dim); stroke-width:2; stroke-linecap:round; stroke-linejoin:round;
   }
+  /* Mejora chica de experiencia del alumno: calendario de actividad (heatmap
+     del mes actual) — ver renderActivityCalendar(). Misma idea que la racha
+     (homeStreak) pero visual: de un vistazo, qué días entrenaste. */
+  .activity-cal{ display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-top:10px; }
+  .activity-cal .dow{ text-align:center; font-size:10px; color:var(--gray-dim); text-transform:uppercase; letter-spacing:.05em; padding-bottom:2px; }
+  .activity-cal .day{ aspect-ratio:1; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:11px; background:var(--bg2); color:var(--gray-dim); }
+  .activity-cal .day.empty{ background:transparent; }
+  .activity-cal .day.active{ background:var(--lime); color:#0d0d0d; font-weight:700; }
+  .activity-cal .day.today{ box-shadow:inset 0 0 0 2px var(--white); }
   svg.stattileicon.flame-icon{ fill:var(--gray-dim); stroke:none; }
   .empty-state{ text-align:center; padding:20px 10px; }
   .empty-state-icon{
@@ -621,6 +630,16 @@
         <svg class="btnicon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-3.8M8.6 13.5l6.8 3.8"/></svg>
         Compartir mi semana
       </button>
+    </div>
+
+    <!-- Mejora chica de experiencia del alumno: calendario de actividad del
+         mes (heatmap) — mismo dato que homeStreak (misma definición de
+         "actividad" de getLastActivityMap/getRecentActivityDates), pero
+         visual: de un vistazo, qué días entrenaste en el mes. Mostrado/
+         ocultado en onLoggedIn, solo para alumnos. -->
+    <div class="card" id="homeActivityCalCard" style="display:none;">
+      <h3 id="homeActivityCalTitle">Este mes</h3>
+      <div class="activity-cal" id="homeActivityCal"></div>
     </div>
 
     <!-- Fix (pedido: "ofrecer una semana de prueba gratis a alumnos").
@@ -10982,6 +11001,36 @@ async function renderStreak(profile, userId){
   }
 }
 
+const DOW_LABELS = ['L','M','M','J','V','S','D']; // semana arranca el lunes, como el resto de la app (ver generador de programas)
+async function renderActivityCalendar(profile, userId){
+  const card = document.getElementById('homeActivityCalCard');
+  if(!card) return;
+  if(!profile || profile.role !== 'athlete'){ card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  const today = new Date();
+  const year = today.getFullYear(), month = today.getMonth();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  // 35 días de margen alcanza de sobra para cubrir todo el mes actual
+  const dates = await getRecentActivityDates(userId, 35);
+  const todayStr = localDateStr(today);
+  // lunes=0 ... domingo=6 (getDay() da domingo=0, hay que correrlo)
+  const firstDow = (new Date(year, month, 1).getDay() + 6) % 7;
+
+  const titleFmt = today.toLocaleDateString('es-CL', { month: 'long', year: 'numeric' });
+  document.getElementById('homeActivityCalTitle').textContent = titleFmt.charAt(0).toUpperCase() + titleFmt.slice(1);
+
+  let html = DOW_LABELS.map(l => `<div class="dow">${l}</div>`).join('');
+  for(let i=0; i<firstDow; i++) html += `<div class="day empty"></div>`;
+  for(let d=1; d<=daysInMonth; d++){
+    const dateStr = localDateStr(new Date(year, month, d));
+    const classes = ['day'];
+    if(dates.has(dateStr)) classes.push('active');
+    if(dateStr === todayStr) classes.push('today');
+    html += `<div class="${classes.join(' ')}">${d}</div>`;
+  }
+  document.getElementById('homeActivityCal').innerHTML = html;
+}
+
 // Fix (resumen inteligente de check-ins, pedido pendiente de la auditoría
 // CoachPilot): readiness_checkins ya existía (3 preguntas diarias del
 // alumno, usadas para ajustar volumen automático — ver
@@ -14851,6 +14900,7 @@ async function onLoggedIn(user){
     }
   }
   renderStreak(profile, user.id);
+  renderActivityCalendar(profile, user.id);
   const shareWeekBtn = document.getElementById('homeShareWeekBtn');
   if(shareWeekBtn) shareWeekBtn.style.display = (profile && profile.role === 'athlete') ? 'block' : 'none';
   document.getElementById('homeUserEmail').textContent = user.email;
