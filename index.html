@@ -1439,6 +1439,7 @@
               <option value="muñeca">Muñeca</option>
               <option value="codo">Codo</option>
               <option value="cuello">Cuello</option>
+              <option value="cadera">Cadera</option>
             </select>
           </div>
         </div>
@@ -5247,6 +5248,62 @@ const RESTRICTION_EXCLUDE = {
     // banean (flexión de cadera, no "crunch" de cuello contra el suelo —
     // mismo criterio que PAIN_HIGH_RISK_MOVEMENTS.Cuello no los incluye).
     "Weighted Sit-up 3x12"],
+  // Cadera — criterio: flexión/extensión de cadera bajo carga axial o
+  // balística (sentadilla, bisagra de cadera, zancada, salto con aterrizaje,
+  // o un combo que termina en cualquiera de esos patrones). Referencia:
+  // PAIN_HIGH_RISK_MOVEMENTS.Cadera. A diferencia de rodilla (que sólo banea
+  // el patrón UNILATERAL/zancada) y espalda (que sólo banea la bisagra
+  // AXIAL), acá se banean los 3 patrones completos (sentadilla + bisagra +
+  // zancada) más saltos con aterrizaje — por eso GEN_POOLS.fuerza.squat/
+  // hinge/lunge y MUSC_POOLS.legs/posterior quedan baneados COMPLETOS en
+  // ambos tiers (ver abajo). Trabajo de aislamiento de glúteo/isquios
+  // controlado (Hip Thrust, Glute Bridge, Back Extension, Nordic Curl,
+  // Clamshell, Monster Walk) NO se banea — es justo el tipo de trabajo que
+  // se usa para REHABILITAR cadera, no el que la lesiona (PAIN_HIGH_RISK
+  // tampoco lo incluye). Air Squat/zancada SIN carga tampoco se banea (sólo
+  // las variantes con barra/DB/KB cargadas, igual que el resto del archivo
+  // distingue bodyweight de cargado).
+  cadera: [
+    // GEN_POOLS.fuerza.squat — ambos tiers completos.
+    "Back Squat","Front Squat","Box Squat","Pause Back Squat","Tempo Back Squat","Front Box Squat",
+    "DB Goblet Squat","DB Bulgarian Split Squat","DB Front Rack Reverse Lunge","DB Front Foot Elevated Split Squat","DB Deficit Reverse Lunge","DB Single-Leg Box Squat","TRX Pistol Squat asistido",
+    // GEN_POOLS.fuerza.hinge — ambos tiers completos.
+    "Deadlift","Sumo Deadlift","Deficit Deadlift","Snatch-Grip Deadlift","Pause Deadlift","Romanian Deadlift",
+    "DB RDL","Single-Leg DB RDL","KB Deadlift","DB Stiff-Leg Deadlift","DB Good Morning","Suitcase Deadlift DB","TRX Hamstring Curl",
+    // GEN_POOLS.fuerza.lunge — ambos tiers completos.
+    "Walking Lunge (barra)","Front Rack Step-up","Overhead Lunge","Zercher Step-up","Barbell Reverse Lunge","Front Rack Walking Lunge",
+    "DB Box Step-up","DB Walking Lunge con carga","DB Front Rack Lunge","DB Reverse Lunge con pausa","DB Lateral Lunge","TRX Suspended Lunge",
+    // MUSC_POOLS.legs.primary/secondary — ambos tiers completos (isolation
+    // NO se banea: Leg Extension/Calf Raise/Adductor Machine/Sissy Squat son
+    // aislamiento de rodilla/tobillo, no de cadera).
+    "Hack Squat","Safety Bar Squat","DB Front Rack Squat","DB Sumo Goblet Squat","DB Split Squat","KB Goblet Squat",
+    "Leg Press","Bulgarian Split Squat (barra)","DB Walking Lunge","DB Step-up con carga","DB Reverse Lunge","DB Cossack Squat","DB Curtsy Lunge",
+    // MUSC_POOLS.posterior.primary — ambos tiers completos. De
+    // posterior.secondary sólo "Good Morning"/"DB Good Morning" (ya
+    // listados arriba) — el resto (Hip Thrust, Glute-Ham Raise, Reverse
+    // Hyper, Cable Pull-through, Back Extension, Nordic Curl asistido,
+    // Banded Pull-through) es aislamiento controlado, no se banea.
+    // "Snatch-Grip Deadlift"/"Suitcase Deadlift DB" ya listados arriba.
+    "Pistol (Single-Leg Squat)","Walking Lunge","Reverse Lunge","Bulgarian Split Squat","Sandbag Lunges",
+    // Nombres exactos de catálogo CrossFit (PAIN_HIGH_RISK_MOVEMENTS.Cadera).
+    "Overhead Squat","Squat Clean","Squat Clean Thruster","Hang Squat Clean","Stiff-Legged Deadlift","Sumo Deadlift High Pull",
+    "Box Jump","Box Jump-Over","Broad Jump","Burpee Box Jump-Over","Burpee Broad Jump","Thruster","DB Thruster","Wall Ball","KB Swing (Russian)","KB Swing (American)","Sled Push","Sled Drag",
+    // Formas PLURALES — nombre de catálogo propio y distinto del singular
+    // (mismo caso que "Sit-ups" vs "Sit-up" en cuello), usadas por
+    // GEN_POOLS.cardio.accessory.
+    "KB Swings","Wall Balls","Box Jumps",
+    // Variantes de olympic_main/olympic_acc que terminan en sentadilla
+    // profunda o bisagra sostenida — Snatch/Clean and Jerk/Power
+    // Snatch/Power Clean + Push Jerk/Muscle Snatch/Snatch Pull/Clean Pull
+    // "normales" NO se banean (recepción de potencia, sin sentadilla).
+    "Squat Snatch","Squat Clean + Split Jerk","Snatch Balance","Halting Snatch Deadlift","DB Overhead Squat (asistido)","DB RDL a Snatch técnica","Snatch + Overhead Squat Complex",
+    // "Box Step-up" bare (distinto de "Box Step-up controlado 3x8/pierna" del
+    // pool de abajo) — nombre exacto de catálogo (patrón lunge).
+    "Box Step-up",
+    // DAY_SKILL_POOLS/SKILL_POOLS.unilateral — accesorio de zancada/bisagra
+    // a una pierna (Clamshell/Monster Walk/Glute Bridge del mismo pool NO se
+    // banean, ver criterio arriba).
+    "Single-Leg RDL 3x8/pierna","Box Step-up controlado 3x8/pierna","Cossack Squat 3x6/lado","Reverse Lunge con pausa 3x8/pierna","Split Squat isométrico 3x20s/pierna","Step-down excéntrico 3x6/pierna"],
 };
 // Alternativas seguras por lesión — pools que rotan por semana, no un texto fijo,
 // para que el alumno lesionado también tenga variedad real
@@ -5425,6 +5482,38 @@ const RESTRICTION_DEFAULT = {
     // resto del pool (KB Swings, Burpees, Mountain Climbers, Jumping Jacks,
     // High Knees) no flexiona el cuello y sigue disponible.
     accessory: ["Mountain Climbers","Jumping Jacks","High Knees"],
+  },
+  // Cadera — ver criterio completo en RESTRICTION_EXCLUDE.cadera. Sustituto
+  // genérico: tren superior (press/remo) o core isométrico, cero flexión de
+  // cadera bajo carga.
+  cadera: {
+    // GEN_POOLS.fuerza.squat/hinge/lunge quedan baneados COMPLETOS en ambos
+    // tiers (los 3 patrones, ver criterio) — mismo sustituto de tren superior
+    // para los 3.
+    squat: ["DB Bench Press 3x10","Single-Arm DB Row 3x10/lado","Plancha con antebrazos 3x30s"],
+    hinge: ["DB Bench Press 3x10","Face Pull con banda 3x15","Pallof Press con banda 3x10/lado"],
+    lunge: ["Single-Arm DB Row 3x10/lado","DB Bench Press 3x10","Dead Bug 3x10/lado"],
+    // MUSC_POOLS.legs.primary/secondary quedan baneados COMPLETOS en ambos
+    // tiers; MUSC_POOLS.posterior.primary completo + sólo "Good Morning"/
+    // "DB Good Morning" de secondary.
+    legs: ["DB Bench Press 3x10","Single-Arm DB Row 3x10/lado","Plancha con antebrazos 3x30s"],
+    posterior: ["Face Pull con banda 3x15","DB Bench Press 3x10","Pallof Press con banda 3x10/lado"],
+    // olympic_main/olympic_acc sólo pierden los ítems que terminan en
+    // sentadilla profunda o bisagra sostenida (Squat Snatch/Squat Clean +
+    // Split Jerk/Overhead Squat/Snatch Balance/Halting Snatch Deadlift) —
+    // el resto del pool (Snatch/Clean and Jerk/Power Snatch de potencia)
+    // sigue disponible sin tocar.
+    olympic_main: ["DB Bench Press 3x10","Face Pull con banda 3x15","Plancha con antebrazos 3x30s"],
+    olympic_acc: ["DB Bench Press 3x10","Face Pull con banda 3x15","Plancha con antebrazos 3x30s"],
+    // DAY_SKILL_POOLS/SKILL_POOLS.unilateral pierde sólo el ítem de
+    // zancada/bisagra a una pierna — el resto del mismo pool (Clamshell,
+    // Monster Walk, Glute Bridge a una pierna) es aislamiento de glúteo
+    // controlado y sigue disponible.
+    unilateral: ["Clamshell con banda 3x15/lado","Monster Walk con banda 3x10 pasos","Glute Bridge a una pierna 3x10/lado"],
+    // GEN_POOLS.cardio.accessory pierde "KB Swings" (limitado) y "Wall
+    // Balls"/"Box Jumps" (completo) — sustituto sin equipo, sirve para
+    // cualquier tier (a diferencia de Cal Row/Bike/Ski, que son máquina).
+    accessory: ["Burpees","Mountain Climbers","Jumping Jacks"],
   },
 };
 // Movimientos de alto riesgo/complejidad técnica que un principiante no debería recibir todavía,
@@ -5711,6 +5800,12 @@ const WOD_RESTRICTION_BAN = {
   // sostenida — mismo criterio que PAIN_HIGH_RISK_MOVEMENTS no lo incluye
   // para cuello).
   cuello: ['Sit-ups'],
+  // "Walking Lunges"/"Box Step-ups" (mismos 2 de rodilla, zancada/step bajo
+  // carga) y "KB Swings"/"DB Thrusters" (bisagra balística y sentadilla+press
+  // balística) — ver RESTRICTION_EXCLUDE.cadera. Todos los pools de
+  // WOD_COMBOS/_gimnasiaWod conservan al menos 1 combo sobreviviente tras
+  // filtrar estos 4.
+  cadera: ['Walking Lunges', 'Box Step-ups', 'KB Swings', 'DB Thrusters'],
 };
 function _wodComboOk(combo, restriction){
   const ban = WOD_RESTRICTION_BAN[restriction];
@@ -6242,7 +6337,11 @@ const CARDIO_MODES = {
   ],
 };
 function _cardioMode(wi, ti, opts){
-  const key = (opts.restriction === 'rodilla') ? 'bajo_impacto' : opts.equipment;
+  // Fix (barrido de simulación, zona cadera): CARDIO_MODES.limitado tiene
+  // "Burpee Broad Jump" (salto con aterrizaje, carga de cadera explícita en
+  // PAIN_HIGH_RISK_MOVEMENTS.Cadera) — bajo_impacto (Row/Bike/Ski Erg, ya
+  // usado para rodilla) tampoco tiene ningún salto, así que sirve igual acá.
+  const key = (opts.restriction === 'rodilla' || opts.restriction === 'cadera') ? 'bajo_impacto' : opts.equipment;
   const pool = CARDIO_MODES[key] || CARDIO_MODES.completo;
   // Fase 26 (mismo bug de _pickSafe, ver ese comentario): confirmado con
   // simulación — la máquina elegida para un día fijo de la semana recorría las
@@ -10152,6 +10251,19 @@ const WARMUP_RESTRICTION_OVERRIDE = {
   cuello: {
     olympic_main: "5' cardio suave · movilidad de tobillo, cadera y hombro (sin posición overhead sostenida) · 3 aproximaciones progresivas con barra vacía a la altura de la cadera",
     olympic: "5' cardio suave · movilidad de tobillo, cadera y hombro (sin posición overhead sostenida) · 3 aproximaciones progresivas con barra vacía a la altura de la cadera",
+  },
+  // Cadera: hinge dice literal "2x8 Good Morning barra vacía" y lunge dice
+  // "2x6 zancada sin carga por pierna" — ambos son, literalmente, los 2
+  // patrones que esta zona banea completos (ver RESTRICTION_EXCLUDE.cadera),
+  // aunque sea sin carga. El Burgener Warm-up (olympic_main/olympic) incluye
+  // posicionamiento de sentadilla (Snatch Balance/Overhead Squat), también
+  // baneado — se reemplaza por movilidad sin sentadilla. squat SÍ queda igual
+  // ("2x5 Air Squat lento", bodyweight, no baneado para esta zona).
+  cadera: {
+    hinge: "5' cardio suave · movilidad de cadera e isquios · 2x10 Glute Bridge sin carga + 2 aproximaciones",
+    lunge: "5' trote suave · movilidad de cadera y tobillo · 2x10 Glute Bridge sin carga",
+    olympic_main: "5' cardio suave · movilidad de tobillo, cadera y hombro (sin sentadilla) · 3 aproximaciones progresivas con barra vacía a la altura de la cadera",
+    olympic: "5' cardio suave · movilidad de tobillo, cadera y hombro (sin sentadilla) · 3 aproximaciones progresivas con barra vacía a la altura de la cadera",
   },
 };
 function _addWarmupCooldown(day, focus, domain, restriction){
