@@ -9,6 +9,9 @@
 // 2. Con algunos hechos: esos se muestran con ✓, el resto sigue con botón.
 // 3. Con los 4 hechos: la card se oculta por completo.
 // 4. Cada botón pendiente apunta a la vista correcta.
+// 5. Fix (Luis, viendo Home junto a la Progress Hero: "¿esto no usará mucha
+//    pantalla?"): con 3 de 4 pasos hechos, se compacta lo ya hecho en una
+//    sola línea en vez de listar los 4 renglones completos.
 
 const assert = require('assert');
 const { launchBrowser, serveIndexHtml } = require('./lib/harness');
@@ -91,6 +94,16 @@ async function main(){
     assert.ok(html.includes('+ Cargar una carrera de HYROX'), 'HYROX debería seguir pendiente');
     visible = await page.evaluate(() => getComputedStyle(document.getElementById('homeOnboardCard')).display !== 'none');
     assert.strictEqual(visible, true, 'Con pasos pendientes, la card debería seguir visible aunque ya haya hecho algo');
+
+    // --- 5. Con 3 de 4 hechos: se compacta en una sola línea de resumen ---
+    await setup(page, { rm:true, wod:true, body:true, hyrox:false });
+    html = await page.evaluate(() => document.getElementById('homeOnboardCard').innerHTML);
+    console.log('Checklist casi listo:', html);
+    assert.ok(html.includes('✓ 3 de 4 listos'), `Con 3 de 4 hechos debería compactarse en un resumen, salió: ${html}`);
+    assert.ok(html.includes('+ Cargar una carrera de HYROX'), 'El único paso pendiente debería seguir mostrando su botón');
+    assert.ok(!html.includes('line-through'), 'Con 3 de 4 hechos no debería listar los pasos ya hechos uno por uno');
+    visible = await page.evaluate(() => getComputedStyle(document.getElementById('homeOnboardCard')).display !== 'none');
+    assert.strictEqual(visible, true, 'Con 3 de 4 hechos, la card debería seguir visible (falta uno)');
 
     // --- 3. Los 4 hechos: la card se oculta ---
     await setup(page, { rm:true, wod:true, body:true, hyrox:true });

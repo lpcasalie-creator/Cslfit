@@ -2825,16 +2825,28 @@ async function renderFirstStepsChecklist(){
   ];
   if(steps.every(s=>s.done)){ card.style.display = 'none'; return; }
   card.style.display = 'block';
-  card.innerHTML = `
-    <div class="onboard-card">
-      <h3>Primeros pasos</h3>
-      <p>Así es como tu coach ve que estás avanzando — no hace falta hacerlos todos hoy.</p>
-      <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px; text-align:left;">
+  const pendientes = steps.filter(s => !s.done);
+  // Fix (Luis, viendo Home junto a la Progress Hero: "¿esto no usará mucha
+  // pantalla?"): con 3 de 4 pasos hechos, listar los 4 renglones completos
+  // (3 tachados + 1 botón) ocupa lo mismo que si no hubieras avanzado nada.
+  // Cuando queda UN SOLO paso pendiente, se compacta lo ya hecho en una
+  // sola línea y se deja el botón pendiente solo — mismo criterio que ya
+  // usa el resto de la app para no competir por espacio con la Progress
+  // Hero (ver el comentario de arriba).
+  const cuerpo = pendientes.length === 1
+    ? `<p class="muted" style="font-size:12px; margin:8px 0 0;">✓ ${steps.length - 1} de ${steps.length} listos</p>
+       <div style="margin-top:8px;"><button type="button" class="btn small secondary" onclick="showView('${pendientes[0].view}')">+ ${escapeHtml(pendientes[0].label)}</button></div>`
+    : `<div style="display:flex; flex-direction:column; gap:8px; margin-top:12px; text-align:left;">
         ${steps.map(s => s.done
           ? `<span class="muted" style="font-size:13px;">✓ <span style="text-decoration:line-through;">${escapeHtml(s.label)}</span></span>`
           : `<button type="button" class="btn small secondary" onclick="showView('${s.view}')">+ ${escapeHtml(s.label)}</button>`
         ).join('')}
-      </div>
+      </div>`;
+  card.innerHTML = `
+    <div class="onboard-card">
+      <h3>Primeros pasos</h3>
+      <p>Así es como tu coach ve que estás avanzando — no hace falta hacerlos todos hoy.</p>
+      ${cuerpo}
     </div>`;
 }
 
