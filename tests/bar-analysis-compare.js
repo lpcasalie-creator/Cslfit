@@ -78,7 +78,13 @@ async function main(){
     const resultHtml = await page.evaluate(() => document.getElementById('barCompareResult').innerHTML);
     console.log('Resultado de comparar:', resultHtml);
     assert.ok(resultHtml.includes('barCompareTraj') && resultHtml.includes('barCompareVel'), 'Deberían crearse los 2 canvases de comparación');
-    assert.ok((resultHtml.match(/Snatch/g)||[]).length === 2, 'La leyenda debería mencionar el movimiento de ambos lados');
+    // Fix (auditoría de accesibilidad propia): los 2 canvases ahora también
+    // llevan un aria-label que repite los nombres de movimiento — ya no
+    // alcanza con contar exactamente 2 apariciones de "Snatch" (la leyenda
+    // de texto), pero sigue valiendo chequear que la leyenda EN SÍ (el <p>
+    // antes de los canvases) los mencione a ambos.
+    const leyenda = resultHtml.split('<canvas')[0];
+    assert.ok((leyenda.match(/Snatch/g)||[]).length === 2, 'La leyenda debería mencionar el movimiento de ambos lados');
     assert.ok(resultHtml.includes('01-11-2026') || resultHtml.includes('11/1/2026') || resultHtml.includes('2026'), 'La leyenda debería mostrar alguna fecha');
 
     // --- 3. Mismo análisis en ambos lados: avisa, no compara ---
