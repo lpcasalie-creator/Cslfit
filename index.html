@@ -1440,6 +1440,7 @@
               <option value="codo">Codo</option>
               <option value="cuello">Cuello</option>
               <option value="cadera">Cadera</option>
+              <option value="tobillo">Tobillo</option>
             </select>
           </div>
         </div>
@@ -5304,6 +5305,52 @@ const RESTRICTION_EXCLUDE = {
     // a una pierna (Clamshell/Monster Walk/Glute Bridge del mismo pool NO se
     // banean, ver criterio arriba).
     "Single-Leg RDL 3x8/pierna","Box Step-up controlado 3x8/pierna","Cossack Squat 3x6/lado","Reverse Lunge con pausa 3x8/pierna","Split Squat isométrico 3x20s/pierna","Step-down excéntrico 3x6/pierna"],
+  // Tobillo — criterio: dorsiflexión de tobillo bajo carga o impacto repetido
+  // (sentadilla profunda, zancada, salto con aterrizaje, cuerda). Referencia:
+  // PAIN_HIGH_RISK_MOVEMENTS.Tobillo. Comparte el family de sentadilla/
+  // zancada/salto con Cadera (ambos cargan el tobillo en dorsiflexión), pero
+  // NO el de bisagra de cadera (Deadlift/RDL/Good Morning — posición casi
+  // plantígrada, mínima dorsiflexión, PAIN_HIGH_RISK tampoco lo incluye acá)
+  // — por eso GEN_POOLS.fuerza.hinge/MUSC_POOLS.posterior NO se tocan. Suma,
+  // nuevo para esta zona, el family de cuerda (Double/Triple Unders, Jump
+  // Rope) — impacto repetido en el tobillo. "Running" (nombre EXACTO de
+  // catálogo, modalidad completa de CrossFit) se banea tal cual lista
+  // PAIN_HIGH_RISK — distinto de "Run" (el texto de distancia usado en
+  // WOD_COMBOS/CARDIO_MODES, ej. "200m Run"), que NO se banea acá: un trote
+  // corto/moderado es una pieza de cardio demasiado extendida en el motor
+  // como para sacarla por completo, y _cardioMode() ya resuelve el impacto
+  // real (saltos/cuerda) ruteando a bajo_impacto más abajo. Leg Press NO se
+  // banea (sentado, tobillo casi fijo, mínima dorsiflexión bajo carga).
+  tobillo: [
+    // GEN_POOLS.fuerza.squat — ambos tiers completos.
+    "Back Squat","Front Squat","Box Squat","Pause Back Squat","Tempo Back Squat","Front Box Squat",
+    "DB Goblet Squat","DB Bulgarian Split Squat","DB Front Rack Reverse Lunge","DB Front Foot Elevated Split Squat","DB Deficit Reverse Lunge","DB Single-Leg Box Squat","TRX Pistol Squat asistido",
+    // GEN_POOLS.fuerza.lunge — ambos tiers completos.
+    "Walking Lunge (barra)","Front Rack Step-up","Overhead Lunge","Zercher Step-up","Barbell Reverse Lunge","Front Rack Walking Lunge",
+    "DB Box Step-up","DB Walking Lunge con carga","DB Front Rack Lunge","DB Reverse Lunge con pausa","DB Lateral Lunge","TRX Suspended Lunge",
+    // MUSC_POOLS.legs.primary/secondary — ambos tiers completos (isolation
+    // NO se banea: Leg Extension/Calf Raise/Adductor Machine/Sissy Squat/
+    // Wall Sit son aislamiento de rodilla, no de tobillo bajo dorsiflexión
+    // profunda con desplazamiento).
+    "Hack Squat","Safety Bar Squat","DB Front Rack Squat","DB Sumo Goblet Squat","DB Split Squat","KB Goblet Squat",
+    "Bulgarian Split Squat (barra)","DB Walking Lunge","DB Step-up con carga","DB Reverse Lunge","DB Cossack Squat","DB Curtsy Lunge",
+    "Pistol (Single-Leg Squat)","Walking Lunge","Reverse Lunge","Bulgarian Split Squat",
+    // Nombres exactos de catálogo CrossFit (PAIN_HIGH_RISK_MOVEMENTS.Tobillo).
+    // "Squat Clean Thruster"/"Hang Squat Clean" no están literal en la lista
+    // pero son la misma profundidad de sentadilla que "Squat Clean" con
+    // carga extra (mismo criterio ya usado en Cadera).
+    "Overhead Squat","Squat Clean","Squat Clean Thruster","Hang Squat Clean",
+    "Box Jump","Box Jump-Over","Box Step-up","Broad Jump","Burpee Box Jump-Over","Burpee Broad Jump","Sled Push","Sled Drag",
+    "Double Unders","Triple Unders","Jump Rope","Running",
+    // Formas PLURALES de catálogo propio (ver mismo caso en Cadera/Cuello).
+    "Box Jumps",
+    // Variantes de olympic_main/olympic_acc que terminan en sentadilla
+    // profunda (Snatch Balance/Halting Snatch Deadlift son bisagra, NO se
+    // banean acá — ver criterio arriba).
+    "Squat Snatch","Squat Clean + Split Jerk","DB Overhead Squat (asistido)","Snatch + Overhead Squat Complex",
+    // DAY_SKILL_POOLS/SKILL_POOLS.unilateral — zancada/sentadilla a una
+    // pierna con desplazamiento (Single-Leg RDL es bisagra, NO se banea).
+    "Box Step-up controlado 3x8/pierna","Cossack Squat 3x6/lado","Reverse Lunge con pausa 3x8/pierna","Split Squat isométrico 3x20s/pierna","Step-down excéntrico 3x6/pierna"],
 };
 // Alternativas seguras por lesión — pools que rotan por semana, no un texto fijo,
 // para que el alumno lesionado también tenga variedad real
@@ -5514,6 +5561,23 @@ const RESTRICTION_DEFAULT = {
     // Balls"/"Box Jumps" (completo) — sustituto sin equipo, sirve para
     // cualquier tier (a diferencia de Cal Row/Bike/Ski, que son máquina).
     accessory: ["Burpees","Mountain Climbers","Jumping Jacks"],
+  },
+  // Tobillo — ver criterio completo en RESTRICTION_EXCLUDE.tobillo. Mismo
+  // sustituto de tren superior/core que Cadera para squat/lunge/legs/
+  // olympic — hinge/posterior NO se tocan (no están baneados para esta zona).
+  tobillo: {
+    squat: ["DB Bench Press 3x10","Single-Arm DB Row 3x10/lado","Plancha con antebrazos 3x30s"],
+    lunge: ["Single-Arm DB Row 3x10/lado","DB Bench Press 3x10","Dead Bug 3x10/lado"],
+    legs: ["DB Bench Press 3x10","Single-Arm DB Row 3x10/lado","Plancha con antebrazos 3x30s"],
+    olympic_main: ["DB Bench Press 3x10","Face Pull con banda 3x15","Plancha con antebrazos 3x30s"],
+    olympic_acc: ["DB Bench Press 3x10","Face Pull con banda 3x15","Plancha con antebrazos 3x30s"],
+    // DAY_SKILL_POOLS/SKILL_POOLS.unilateral — "Single-Leg RDL 3x8/pierna"
+    // NO está baneado para esta zona (bisagra, no dorsiflexión), así que
+    // sigue siendo un sustituto seguro acá, junto con Clamshell/Monster Walk.
+    unilateral: ["Single-Leg RDL 3x8/pierna","Clamshell con banda 3x15/lado","Monster Walk con banda 3x10 pasos"],
+    // GEN_POOLS.cardio.accessory.completo pierde sólo "Box Jumps" — sustituto
+    // de máquina (sin impacto), ya disponible en el mismo tier.
+    accessory: ["Cal Row","Cal Bike","Cal Ski"],
   },
 };
 // Movimientos de alto riesgo/complejidad técnica que un principiante no debería recibir todavía,
@@ -5806,6 +5870,10 @@ const WOD_RESTRICTION_BAN = {
   // WOD_COMBOS/_gimnasiaWod conservan al menos 1 combo sobreviviente tras
   // filtrar estos 4.
   cadera: ['Walking Lunges', 'Box Step-ups', 'KB Swings', 'DB Thrusters'],
+  // Mismos 2 de rodilla (zancada/step bajo carga, dorsiflexión profunda con
+  // desplazamiento) — "KB Swings"/"DB Thrusters" NO se banean acá (ninguno
+  // está en PAIN_HIGH_RISK_MOVEMENTS.Tobillo, a diferencia de cadera).
+  tobillo: ['Walking Lunges', 'Box Step-ups'],
 };
 function _wodComboOk(combo, restriction){
   const ban = WOD_RESTRICTION_BAN[restriction];
@@ -6341,7 +6409,9 @@ function _cardioMode(wi, ti, opts){
   // "Burpee Broad Jump" (salto con aterrizaje, carga de cadera explícita en
   // PAIN_HIGH_RISK_MOVEMENTS.Cadera) — bajo_impacto (Row/Bike/Ski Erg, ya
   // usado para rodilla) tampoco tiene ningún salto, así que sirve igual acá.
-  const key = (opts.restriction === 'rodilla' || opts.restriction === 'cadera') ? 'bajo_impacto' : opts.equipment;
+  // Tobillo (mismo barrido): bajo_impacto también evita "Double Unders"/
+  // "Shuttle Run"/"Run" — exactamente el impacto repetido que esta zona banea.
+  const key = (opts.restriction === 'rodilla' || opts.restriction === 'cadera' || opts.restriction === 'tobillo') ? 'bajo_impacto' : opts.equipment;
   const pool = CARDIO_MODES[key] || CARDIO_MODES.completo;
   // Fase 26 (mismo bug de _pickSafe, ver ese comentario): confirmado con
   // simulación — la máquina elegida para un día fijo de la semana recorría las
@@ -10261,6 +10331,16 @@ const WARMUP_RESTRICTION_OVERRIDE = {
   // ("2x5 Air Squat lento", bodyweight, no baneado para esta zona).
   cadera: {
     hinge: "5' cardio suave · movilidad de cadera e isquios · 2x10 Glute Bridge sin carga + 2 aproximaciones",
+    lunge: "5' trote suave · movilidad de cadera y tobillo · 2x10 Glute Bridge sin carga",
+    olympic_main: "5' cardio suave · movilidad de tobillo, cadera y hombro (sin sentadilla) · 3 aproximaciones progresivas con barra vacía a la altura de la cadera",
+    olympic: "5' cardio suave · movilidad de tobillo, cadera y hombro (sin sentadilla) · 3 aproximaciones progresivas con barra vacía a la altura de la cadera",
+  },
+  // Tobillo: lunge dice literal "2x6 zancada sin carga por pierna" (dorsiflexión
+  // con desplazamiento, baneada completa para esta zona) y el Burgener
+  // Warm-up (olympic_main/olympic) incluye posicionamiento de sentadilla —
+  // mismos 2 overrides que cadera. hinge NO se toca (no baneado acá) y squat
+  // sigue igual ("2x5 Air Squat lento", bodyweight, no baneado).
+  tobillo: {
     lunge: "5' trote suave · movilidad de cadera y tobillo · 2x10 Glute Bridge sin carga",
     olympic_main: "5' cardio suave · movilidad de tobillo, cadera y hombro (sin sentadilla) · 3 aproximaciones progresivas con barra vacía a la altura de la cadera",
     olympic: "5' cardio suave · movilidad de tobillo, cadera y hombro (sin sentadilla) · 3 aproximaciones progresivas con barra vacía a la altura de la cadera",
