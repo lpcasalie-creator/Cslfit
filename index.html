@@ -961,9 +961,13 @@
       <label>Zona</label>
       <select id="painArea">
         <option value="Hombro">Hombro</option>
-        <option value="Rodilla">Rodilla</option>
-        <option value="Espalda baja (lumbar)">Espalda baja (lumbar)</option>
+        <option value="Codo">Codo</option>
         <option value="Muñeca">Muñeca</option>
+        <option value="Cuello (cervical)">Cuello (cervical)</option>
+        <option value="Espalda baja (lumbar)">Espalda baja (lumbar)</option>
+        <option value="Cadera">Cadera</option>
+        <option value="Rodilla">Rodilla</option>
+        <option value="Tobillo">Tobillo</option>
       </select>
       <label>Movimiento</label>
       <select id="painMovement">
@@ -4133,8 +4137,8 @@ function onRmMovementInput(){
 // cuánto le costó de verdad sería una falsa precisión. Compartida entre RM
 // y Scores (mismo criterio, mismos 3 valores posibles).
 function _effortSuggestionText(effort){
-  if(effort === 'facil') return ' · la última vez te sobraron reps — probá con un poco más de peso';
-  if(effort === 'duro') return ' · la última vez te costó mucho — probá con un poco menos de peso';
+  if(effort === 'facil') return ' · la última vez te sobraron reps — prueba con un poco más de peso';
+  if(effort === 'duro') return ' · la última vez te costó mucho — prueba con un poco menos de peso';
   return '';
 }
 let _rmEffortByMovementCache = {}; // nombre normalizado -> último effort ('facil'|'justo'|'duro')
@@ -12479,6 +12483,26 @@ const PAIN_HIGH_RISK_MOVEMENTS = {
   'Muñeca': ['Push-up','Hand-Release Push-up','Deficit Push-up','Strict Handstand Push-up','Kipping HSPU','Deficit HSPU',
     'Front Squat','Clean','Power Clean','Hang Clean','Hang Power Clean','Squat Clean','Hang Squat Clean','Clean and Jerk',
     'Bar Muscle-up','Ring Muscle-up','Handstand Walk','Handstand Hold'],
+  // Zonas agregadas a pedido de Luis ("faltan zonas del cuerpo o
+  // articulaciones") — mismo criterio conservador que las 4 de arriba:
+  // listas acotadas a mano, no un diagnóstico médico.
+  'Codo': ['Ring Dip','Bar Dip','Push-up','Hand-Release Push-up','Deficit Push-up','Strict Handstand Push-up','Kipping HSPU','Deficit HSPU','Pike Push-up',
+    'Bench Press','Close-Grip Bench Press','Incline Bench Press','Floor Press',
+    'Strict Pull-up','Kipping Pull-up','Butterfly Pull-up','Chest-to-Bar Pull-up','Weighted Pull-up',
+    'Strict Muscle-up','Kipping Muscle-up','Ring Muscle-up','Bar Muscle-up',
+    'DB Clean','DB Snatch','DB Clean and Jerk','DB Thruster','DB Man-Maker','KB Clean','KB Snatch'],
+  'Cuello (cervical)': ['Strict Handstand Push-up','Kipping HSPU','Deficit HSPU','Handstand Hold','Handstand Walk','Press to Handstand','Wall Walk',
+    'Behind-the-Neck Snatch/Jerk','Push Press','Push Jerk','Split Jerk','Power Jerk','Strict Press (Shoulder Press)',
+    'Overhead Squat','Overhead Lunge','Overhead Carry','GHD Sit-up','Sit-up','Rope Climb','Legless Rope Climb'],
+  'Cadera': ['Back Squat','Front Squat','Overhead Squat','Squat Clean','Squat Clean Thruster','Hang Squat Clean',
+    'Deadlift','Sumo Deadlift','Romanian Deadlift','Stiff-Legged Deadlift','Good Morning','Sumo Deadlift High Pull',
+    'Walking Lunge','Reverse Lunge','Overhead Lunge','Bulgarian Split Squat','Sandbag Lunges','Pistol (Single-Leg Squat)',
+    'Box Jump','Box Jump-Over','Broad Jump','Burpee Box Jump-Over','Burpee Broad Jump',
+    'Thruster','Wall Ball','KB Swing (Russian)','KB Swing (American)','Sled Push','Sled Drag'],
+  'Tobillo': ['Box Jump','Box Jump-Over','Box Step-up','Broad Jump','Burpee Box Jump-Over','Burpee Broad Jump',
+    'Double Unders','Triple Unders','Jump Rope','Running',
+    'Walking Lunge','Reverse Lunge','Overhead Lunge','Bulgarian Split Squat','Pistol (Single-Leg Squat)',
+    'Back Squat','Front Squat','Overhead Squat','Squat Clean','Sled Push','Sled Drag'],
 };
 function populatePainMovementSelect(){
   const sel = document.getElementById('painMovement');
@@ -12502,14 +12526,14 @@ function renderMovementSubstitute(){
   const el = document.getElementById('painSubstituteResult');
   if(!movementName){ el.innerHTML = '<p class="muted">Elige primero un movimiento.</p>'; return; }
   const { grupo, flagged, substitutes } = _getMovementSubstitutes(movementName, painArea);
-  if(!grupo){ el.innerHTML = '<p class="muted">No tenemos ese movimiento clasificado todavía — consultá directo con tu coach.</p>'; return; }
+  if(!grupo){ el.innerHTML = '<p class="muted">No tenemos ese movimiento clasificado todavía — consulta directo con tu coach.</p>'; return; }
   const intro = flagged
     ? `<b>${escapeHtml(movementName)}</b> suele cargar ${escapeHtml(painArea).toLowerCase()} — `
     : `<b>${escapeHtml(movementName)}</b> no suele ser de los movimientos que más cargan ${escapeHtml(painArea).toLowerCase()}, pero si igual te complica, `;
   const lista = substitutes.length
-    ? `probá con: ${substitutes.map(escapeHtml).join(', ')} (mismo grupo muscular: ${escapeHtml(grupo)}).`
-    : `no encontramos otra alternativa clara del mismo grupo muscular (${escapeHtml(grupo)}) en la app — consultá directo con tu coach.`;
-  el.innerHTML = `<p>${intro}${lista}</p><p class="muted" style="font-size:11px; margin-top:6px;">Esto es solo una sugerencia general, no reemplaza la evaluación de un profesional de salud — si el dolor persiste, consultá.</p>`;
+    ? `prueba con: ${substitutes.map(escapeHtml).join(', ')} (mismo grupo muscular: ${escapeHtml(grupo)}).`
+    : `no encontramos otra alternativa clara del mismo grupo muscular (${escapeHtml(grupo)}) en la app — consulta directo con tu coach.`;
+  el.innerHTML = `<p>${intro}${lista}</p><p class="muted" style="font-size:11px; margin-top:6px;">Esto es solo una sugerencia general, no reemplaza la evaluación de un profesional de salud — si el dolor persiste, consulta.</p>`;
 }
 
 // Mejora chica de experiencia del alumno (comparación con Hevy — "gráfico
