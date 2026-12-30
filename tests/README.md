@@ -70,6 +70,7 @@ node tests/hyrox-load-chart.js
 node tests/athlete-card-visual-refresh.js
 node tests/visual-polish-round2.js
 node tests/chart-visual-polish.js
+node tests/wod-program-visual-polish.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -143,6 +144,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **athlete-card-visual-refresh.js** — primer pulido visual de "Mis Alumnos" (pedido de Luis, con capturas de apps de referencia como inspiración): anillo de cumplimiento con conic-gradient en vez de barra plana, y cada tarjeta de alumno con un acento de color (rojo/ámbar/verde según su estado de pago/actividad) + pills compactas en vez de 4 líneas de texto apiladas. Cubre que el anillo muestra el % correcto, que el acento de color de la tarjeta coincide con el estado real del alumno, que la info se ve en pills (no en líneas sueltas), y que el id del nombre del alumno (del que depende el resto de la app: edición de nombre, mensajes) sigue intacto.
 - **visual-polish-round2.js** — segunda tanda del pulido visual ("veamos todas juntas"): `.score-item` (27+ usos en toda la app — historial de RM/Scores/HYROX, ranking, mensajes, pagos) pasa de línea plana con borde inferior a fila tipo "card" con fondo propio y esquinas redondeadas, y "Tu nivel" en Home reusa el mismo `.ring-meter` que Mis Alumnos en vez de un número suelto. Cubre la clase `.score-item` en sí (no una lista puntual, para no acoplar el test a una sola pantalla) y que el `--pct` del anillo de Home coincide con el percentil mostrado.
 - **chart-visual-polish.js** — tercera tanda, esta vez los gráficos en sí (pedido explícito de Luis): `_renderLineChart` (RM/Scores/Body/HYROX postas/PFT) y `drawHyroxLoadChart` ahora rellenan el área bajo la curva con un degradé lima, y `renderMuscleDistribution` agrega un donut de canvas (mismos colores de `MUSCLE_GROUP_COLORS`) junto a la leyenda de siempre. Cubre que ambos gráficos de línea crean el gradiente esperado (espiando `createLinearGradient`) y que el donut pinta el color correcto por grupo con un agujero en el centro.
+- **wod-program-visual-polish.js** — cuarta tanda, de vuelta al pedido original de Luis ("...peogramaciones...") que todavía no se había tocado: los bloques de Fuerza/Skills/WOD del día en "Tu programa" (WOD) pasan de label+texto suelto a mini-cards con ícono, y el historial de CrossFit pasa a usar `.score-item` (como el resto de los historiales de la app). Cubre que cada bloque con contenido se ve con su ícono, que el texto del programa sigue escapado igual que siempre, que un día de descanso se sigue mostrando igual (sin bloques vacíos), y que el historial de CrossFit usa `.score-item`.
 
 ## Por qué existe esta carpeta
 
