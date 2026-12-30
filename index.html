@@ -389,6 +389,18 @@
     font-weight:800; padding:2px 7px; border-radius:20px; margin-left:6px;
     font-family:'Barlow Condensed',sans-serif; letter-spacing:0.5px;
   }
+  /* Mejora visual (pedido de Luis: "mejorar el aspecto visual... más
+     amigable e interactivo", con capturas de apps de referencia tipo
+     Planiwise como inspiración, no para copiar literal): anillo de
+     porcentaje con conic-gradient (sin canvas ni librería nueva) para el
+     cumplimiento del grupo, y pills de estado compactas para reemplazar
+     las líneas de texto apiladas de cada alumno — mismo esquema de color
+     que ya usa toda la app (verde/ámbar/rojo), solo más denso visualmente. */
+  .ring-meter{ width:72px; height:72px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; background:conic-gradient(var(--ring-color, var(--lime)) calc(var(--pct, 0)*3.6deg), var(--bg2) 0deg); }
+  .ring-meter-inner{ width:56px; height:56px; border-radius:50%; background:var(--card); display:flex; align-items:center; justify-content:center; font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:17px; color:var(--white); }
+  .status-pill{ display:inline-flex; align-items:center; gap:4px; font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:20px; white-space:nowrap; line-height:1.3; }
+  .athlete-card{ background:var(--card); border:1px solid var(--border); border-left:3px solid var(--pill-color, var(--border)); border-radius:10px; padding:12px; margin-bottom:10px; }
+
   /* ---------------- Home dashboard (progreso) ---------------- */
   .progress-hero{ background:var(--card); border:1px solid var(--border); border-top:2px solid var(--lime); border-radius:10px; padding:16px; margin-bottom:12px; }
   .progress-hero .ph-top{ display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
@@ -2129,6 +2141,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function escapeHtml(str){
   return String(str ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// Mejora visual (pills de estado — ver renderAthletesList): convierte un hex
+// de la paleta ya existente (#ff8c8c/#e8d16a/#8fd694/etc.) a un rgba tenue,
+// para el fondo de una pill con su mismo color de texto — sin agregar
+// ninguna variante de color nueva a la paleta.
+function _hexToRgba(hex, alpha){
+  const h = hex.replace('#','');
+  const r = parseInt(h.substring(0,2),16), g = parseInt(h.substring(2,4),16), b = parseInt(h.substring(4,6),16);
+  return `rgba(${r},${g},${b},${alpha})`;
 }
 
 // Fix (auditoría visual): ~8 puntos de la app mostraban una lista vacía como
@@ -11595,13 +11616,17 @@ async function renderAthletesList(){
   // que leer fila por fila).
   const cumplieron = withPayment.filter(a=>!a._isInactive).length;
   const cumplimientoPct = athletes.length ? Math.round(cumplieron / athletes.length * 100) : 0;
-  const complianceHtml = `<div class="card" style="margin-bottom:12px;">
-    <h3 style="font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--gray-dim); margin:0;">Cumplimiento (última semana)</h3>
-    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:6px;">
-      <span style="font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:28px; color:var(--lime);">${cumplimientoPct}%</span>
-      <span class="muted" style="font-size:12px;">${cumplieron}/${athletes.length} entrenaron en los últimos 7 días</span>
+  // Mejora visual (pedido de Luis — anillo en vez de barra, mismo esquema de
+  // color verde/ámbar/rojo que ya usa toda la app para "estado").
+  const cumplimientoRingColor = cumplimientoPct>=70 ? '#8fd694' : cumplimientoPct>=40 ? '#e8d16a' : '#ff8c8c';
+  const complianceHtml = `<div class="card" style="margin-bottom:12px; display:flex; align-items:center; gap:16px;">
+    <div class="ring-meter" style="--pct:${cumplimientoPct}; --ring-color:${cumplimientoRingColor};">
+      <div class="ring-meter-inner">${cumplimientoPct}%</div>
     </div>
-    <div style="background:var(--bg2); border-radius:4px; height:8px; overflow:hidden; margin-top:8px;"><div style="width:${cumplimientoPct}%; height:100%; background:var(--lime);"></div></div>
+    <div>
+      <h3 style="font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--gray-dim); margin:0;">Cumplimiento (última semana)</h3>
+      <p class="muted" style="font-size:12px; margin-top:4px;">${cumplieron}/${athletes.length} entrenaron en los últimos 7 días</p>
+    </div>
   </div>`;
 
   const summaryParts = [];
@@ -11688,7 +11713,13 @@ function _renderAthleteRows(list, map){
       else { genTrialInfo = `Prueba generador vencida hace ${Math.abs(diffDaysGen)}d`; genTrialColor = '#ff8c8c'; }
     }
 
-    return `<div style="padding:10px 0; border-bottom:1px solid var(--border);">
+    // Mejora visual (pedido de Luis — tarjeta con acento de color en vez de
+    // una línea plana, y pills compactas en vez de 4 líneas de texto
+    // apiladas): mismo esquema verde/ámbar/rojo que ya decide paymentColor/
+    // activityColor fila por fila, acá resumido en un solo acento para toda
+    // la tarjeta.
+    const accentColor = (a._urgency>=2 || a._isInactive) ? '#ff8c8c' : a._urgency===1 ? '#e8d16a' : '#8fd694';
+    return `<div class="athlete-card" style="--pill-color:${accentColor};">
       <div class="athlete-row" style="border:none; padding:0;">
         <div style="display:flex; gap:8px; align-items:flex-start;">
           <input type="checkbox" class="athlete-select-check" data-id="${a.id}" ${_selectedAthleteIds.has(a.id)?'checked':''} onchange="toggleAthleteSelect('${a.id}', this.checked)" style="margin-top:3px; flex-shrink:0;" aria-label="Seleccionar a ${escapeHtml(a.full_name || a.email)}">
@@ -11699,12 +11730,14 @@ function _renderAthleteRows(list, map){
                fix solo corrige registros nuevos, no los viejos. Sin forma de
                arreglarlo desde la app, quedaban como "Alumno" genérico en
                Mensajes sin que vos pudieras corregirlo. -->
-          <span id="athleteNameWrap_${a.id}"><b id="athleteNameDisplay_${a.id}">${escapeHtml(a.full_name || a.email)}</b> <button type="button" class="del" style="font-size:10px; padding:2px 4px;" onclick="toggleEditAthleteName('${a.id}')" aria-label="Editar nombre de ${escapeHtml(a.full_name || a.email)}">✎ editar</button></span>
-          <br><span class="muted" style="font-size:12px;">Ingresó: ${joinedDate} · ${info}</span>
-          <br><span style="font-size:12px; color:${paymentColor};">${paymentInfo}</span>
-          <br><span style="font-size:12px; color:${activityColor};">${activityInfo}</span>
-          ${trialInfo ? `<br><span style="font-size:12px; color:${trialColor};">${trialInfo}</span>` : ''}
-          ${genTrialInfo ? `<br><span style="font-size:12px; color:${genTrialColor};">${genTrialInfo}</span>` : ''}
+          <span id="athleteNameWrap_${a.id}"><b id="athleteNameDisplay_${a.id}" style="font-size:16px;">${escapeHtml(a.full_name || a.email)}</b> <button type="button" class="del" style="font-size:10px; padding:2px 4px;" onclick="toggleEditAthleteName('${a.id}')" aria-label="Editar nombre de ${escapeHtml(a.full_name || a.email)}">✎ editar</button></span>
+          <div style="margin-top:6px; display:flex; gap:6px; flex-wrap:wrap;">
+            <span class="status-pill" style="background:${_hexToRgba(paymentColor,0.15)}; color:${paymentColor};">${paymentInfo}</span>
+            <span class="status-pill" style="background:${_hexToRgba(activityColor,0.15)}; color:${activityColor};">${activityInfo}</span>
+            ${trialInfo ? `<span class="status-pill" style="background:${_hexToRgba(trialColor,0.15)}; color:${trialColor};">${trialInfo}</span>` : ''}
+            ${genTrialInfo ? `<span class="status-pill" style="background:${_hexToRgba(genTrialColor,0.15)}; color:${genTrialColor};">${genTrialInfo}</span>` : ''}
+          </div>
+          <p class="muted" style="font-size:11px; margin-top:6px;">Ingresó: ${joinedDate} · ${info}</p>
           </div>
         </div>
         <span style="display:flex; gap:6px; flex-shrink:0; flex-wrap:wrap;">
