@@ -65,6 +65,7 @@ node tests/pain-substitute.js
 node tests/hyrox-load-chart.js
 node tests/athlete-card-visual-refresh.js
 node tests/visual-polish-round2.js
+node tests/chart-visual-polish.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -133,6 +134,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **hyrox-load-chart.js** — gráfico de "carga acumulada" en HYROX (comparación con TrainingPeaks): sobre el programa asignado actual (mismo `cachedAssignment` que ya usa WOD) — días con actividad por semana, acumulados semana a semana, con bloques de fase (Base/Build/Peak-Taper, 60%/25%/15% del ciclo — una referencia general de periodización, no un cálculo oficial de HYROX). Dibuja con su propio canvas, sin reusar `drawLineChart()` (ese helper limpia y redibuja todo al tocar un punto, lo que borraría las bandas de fase). Sin tabla ni columna nueva. Cubre el mensaje claro sin programa asignado, que dibuja la línea de carga real cuando sí hay uno, y que la actividad de ANTES de que empezara el programa no se cuenta en el acumulado.
 - **athlete-card-visual-refresh.js** — primer pulido visual de "Mis Alumnos" (pedido de Luis, con capturas de apps de referencia como inspiración): anillo de cumplimiento con conic-gradient en vez de barra plana, y cada tarjeta de alumno con un acento de color (rojo/ámbar/verde según su estado de pago/actividad) + pills compactas en vez de 4 líneas de texto apiladas. Cubre que el anillo muestra el % correcto, que el acento de color de la tarjeta coincide con el estado real del alumno, que la info se ve en pills (no en líneas sueltas), y que el id del nombre del alumno (del que depende el resto de la app: edición de nombre, mensajes) sigue intacto.
 - **visual-polish-round2.js** — segunda tanda del pulido visual ("veamos todas juntas"): `.score-item` (27+ usos en toda la app — historial de RM/Scores/HYROX, ranking, mensajes, pagos) pasa de línea plana con borde inferior a fila tipo "card" con fondo propio y esquinas redondeadas, y "Tu nivel" en Home reusa el mismo `.ring-meter` que Mis Alumnos en vez de un número suelto. Cubre la clase `.score-item` en sí (no una lista puntual, para no acoplar el test a una sola pantalla) y que el `--pct` del anillo de Home coincide con el percentil mostrado.
+- **chart-visual-polish.js** — tercera tanda, esta vez los gráficos en sí (pedido explícito de Luis): `_renderLineChart` (RM/Scores/Body/HYROX postas/PFT) y `drawHyroxLoadChart` ahora rellenan el área bajo la curva con un degradé lima, y `renderMuscleDistribution` agrega un donut de canvas (mismos colores de `MUSCLE_GROUP_COLORS`) junto a la leyenda de siempre. Cubre que ambos gráficos de línea crean el gradiente esperado (espiando `createLinearGradient`) y que el donut pinta el color correcto por grupo con un agujero en el centro.
 
 ## Por qué existe esta carpeta
 
