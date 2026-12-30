@@ -256,9 +256,18 @@
   .timer-controls{display:flex; gap:8px;}
   .timer-controls .btn{margin-top:0;}
 
+  /* Mejora visual (pedido de Luis — pulido general de listas, no solo Mis
+     Alumnos): .score-item se usa en 27 lugares distintos de la app
+     (historial de RM/Scores/HYROX, ranking, mensajes de conversación,
+     programas...) — un solo cambio acá sube el nivel visual de casi toda la
+     app de una, en vez de rehacer cada pantalla por separado. Pasa de una
+     línea plana dividida por un borde a una fila tipo "card" con fondo
+     propio y esquinas redondeadas — mismo criterio denso que las apps de
+     referencia, sin tocar ningún color de la paleta. */
   .score-item{
     display:flex; justify-content:space-between; align-items:center;
-    padding:10px 0; border-bottom:1px solid var(--border); font-size:13px;
+    padding:11px 12px; margin-bottom:6px; border-radius:8px; font-size:13px;
+    background:var(--bg2); border:1px solid var(--border);
   }
   .score-item .del{color:var(--danger); font-size:11px; cursor:pointer; text-transform:uppercase;}
   .msg-row{ display:flex; }
@@ -739,11 +748,12 @@
          _getFitnessLevel()/renderFitnessLevel(). -->
     <div class="card" id="homeFitnessLevelCard" style="display:none;">
       <h3>Tu nivel</h3>
-      <div style="display:flex; align-items:baseline; gap:8px; margin-top:6px;">
-        <span id="homeFitnessLevelNum" style="font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:36px; color:var(--lime);"></span>
-        <span class="muted" style="font-size:12px;">/100</span>
+      <div style="display:flex; align-items:center; gap:14px; margin-top:6px;">
+        <div class="ring-meter" id="homeFitnessLevelRing">
+          <div class="ring-meter-inner"><span id="homeFitnessLevelNum" style="font-size:19px;"></span></div>
+        </div>
+        <p class="muted" style="font-size:12px; margin:0;">Percentil promedio contra tus compañeros de box, en los movimientos que comparten.</p>
       </div>
-      <p class="muted" style="font-size:12px; margin-top:4px;">Percentil promedio contra tus compañeros de box, en los movimientos que comparten.</p>
     </div>
 
     <!-- Fix (pedido: "ofrecer una semana de prueba gratis a alumnos").
@@ -12685,6 +12695,8 @@ async function renderFitnessLevel(profile, userId){
   if(nivel === null){ card.style.display = 'none'; return; }
   card.style.display = 'block';
   document.getElementById('homeFitnessLevelNum').textContent = nivel;
+  const ring = document.getElementById('homeFitnessLevelRing');
+  if(ring){ ring.style.setProperty('--pct', nivel); ring.style.setProperty('--ring-color', 'var(--lime)'); }
 }
 
 // Progresiones de escalamiento para los movimientos avanzados donde más se necesitan
