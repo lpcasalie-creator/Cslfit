@@ -1437,6 +1437,7 @@
               <option value="hombro">Hombro</option>
               <option value="espalda">Espalda</option>
               <option value="muñeca">Muñeca</option>
+              <option value="codo">Codo</option>
             </select>
           </div>
         </div>
@@ -4949,14 +4950,23 @@ const BEGINNER_SUB = {
 };
 // Principiante: primero la escalera de progresión real (un escalón por semana, sin llegar
 // a la versión final); si es avanzado y no tiene escalera, se sustituye por algo apropiado.
-function _scaleForBeginner(mov, wi, level, patternKey){
+function _scaleForBeginner(mov, wi, level, patternKey, restriction){
   if(level !== 'principiante') return mov;
   // Fase 2D: MOVEMENT_SCALING[mov] -> getScaling(mov) (fuente: MOVEMENT_CATALOG).
   // MOVEMENT_SCALING sigue existiendo intacta, ya no se lee acá directamente.
   const ladder = getScaling(mov);
   if(ladder && ladder.length >= 2){
     const step = Math.max(0, Math.min(wi, ladder.length - 2));
-    return `${ladder[step]}  [progresión hacia ${mov}]`;
+    // Fix (encontrado por el barrido de simulación, zona codo): esta anotación
+    // nombra la META de la progresión (mov), no lo que se prescribe hoy — pero
+    // se arma ANTES de que _restrict() chequee la restricción más abajo, así
+    // que el texto podía nombrar igual un movimiento restringido (ej. "Pull-up
+    // regular [progresión hacia Chest-to-Bar Pull-up]" para un atleta con
+    // restricción de codo), aunque el paso de hoy sea seguro. Si la meta en sí
+    // está restringida, se omite el nombre — el paso actual (ladder[step]) ya
+    // pasa su propio chequeo de restricción normalmente más abajo.
+    const metaRestringida = restriction && restriction!=='ninguna' && hasRestriction(mov, restriction);
+    return metaRestringida ? `${ladder[step]}  [progresión hacia la versión completa]` : `${ladder[step]}  [progresión hacia ${mov}]`;
   }
   // Fase 2D: BEGINNER_BAN.some(b=>mov.includes(b)) -> isBeginnerBanned(mov).
   // BEGINNER_BAN sigue existiendo intacta, ya no se lee acá directamente.
@@ -5156,6 +5166,44 @@ const RESTRICTION_EXCLUDE = {
     // skills; "Scap Push-up 3x10" encontrado recién por el barrido de simulación,
     // no en la primera pasada manual — confirma por qué vale la pena simular).
     "Push-up con pausa 3x6","Scap Push-up 3x10"],
+  // Codo: a diferencia de muñeca, el criterio NO es "sostiene peso con la
+  // muñeca en extensión" sino "flexiona/extiende el codo bajo carga" — por
+  // eso el family de press/press-up se comparte (toda flexo-extensión de
+  // codo bajo carga), pero el family de front-rack/clean/snatch/jerk de
+  // BARRA queda afuera (ahí el codo es sólo soporte pasivo, la carga real
+  // va a muñeca/hombro — mismo criterio que ya usa PAIN_HIGH_RISK_MOVEMENTS.
+  // Codo, que tampoco los incluye) y en cambio SÍ entran las variantes con
+  // mancuerna/KB de Clean/Snatch/Thruster (recepción balística con mucho
+  // más trabajo de codo que la barra) y el family completo de Dips (nuevo,
+  // no comparte nada con muñeca — el agarre de anillas/barra en un dip es
+  // neutro para la muñeca, pero el codo es el protagonista del movimiento).
+  "codo": ["Push-up","Hand-Release Push-up","Deficit Push-up","Pike Push-up","Pike Push-up déficit","Diamond Push-up","Archer Push-up","Push-up con pausa","Push-up con lastre","Push-up déficit","Ring Push-up","DB Incline Fly-Press",
+    "HSPU contra muro","HSPU kipping","Strict HSPU","Deficit HSPU","Handstand Push-up progresión","Muscle-up drill (transición)","Freestanding HS práctica","Muscle-up en banco","Muscle-up asistido en anillas","Kipping HSPU drill",
+    "Strict Handstand Push-up","Kipping HSPU",
+    "Bar Muscle-up","Ring Muscle-up","Strict Muscle-up","Kipping Muscle-up",
+    // Family de Pull-up — flexión de codo bajo el peso corporal completo
+    // (a diferencia de las filas con mancuerna de MUSC_POOLS.pull, que
+    // tienen un ROM más controlado y no están en PAIN_HIGH_RISK_MOVEMENTS.
+    // Codo tampoco). Las variantes asistidas de GEN_POOLS.gimnasia.pull.
+    // limitado ("Banded Pull-up progresión","Scapular Pull","Negative
+    // Pull-up") quedan afuera, mismo criterio que los Dips asistidos.
+    "Strict Pull-up","Kipping Pull-up","Chest-to-Bar Pull-up","Butterfly Pull-up","Weighted Pull-up","L-sit Pull-up",
+    // Family de Dips — nuevo para esta zona (ver comentario de arriba). Las
+    // variantes asistidas/con banda/negativas quedan afuera a propósito
+    // (carga reducida, mismo criterio que PAIN_HIGH_RISK_MOVEMENTS.Codo no
+    // las incluye tampoco) — son candidatas razonables a sustituto, no a
+    // bloqueo.
+    "Ring Dip","Bar Dip","Box Dip","Ring Dip con pausa","Ring Dip tempo lento","Dip a una pierna","Dip con pausa","Dip en banco","Dip tempo lento","Russian Dip","Weighted Dip",
+    "DB Snatch","DB Snatch alternado","KB Snatch","DB Hang Clean + Press","KB Clean + Press",
+    "DB Clean and Jerk","DB Clean and Jerk (alternado)","DB Thruster","DB Clean","KB Clean","DB Man-Maker",
+    "Bench Press","Close-Grip Bench Press","Incline Bench Press","Floor Press","Pause Bench Press","Spoto Press","Larsen Press",
+    "DB Floor Press","DB Incline Press (pies en banco)","DB Tempo Floor Press","Single-Arm DB Floor Press","DB Squeeze Press","DB Close-Grip Floor Press",
+    "DB Bench Press","DB Incline Press","Single-Arm DB Press","Barbell Bench Press","Incline DB Press",
+    "Push-up con pausa 3x6",
+    // Fix (encontrado por el barrido de simulación): MUSC_POOLS.push.isolation
+    // tiene su propio "Diamond Push-up 3x12" (nombre exacto con reps incluidas,
+    // distinto del "Diamond Push-up" bare ya excluido arriba).
+    "Diamond Push-up 3x12"],
 };
 // Alternativas seguras por lesión — pools que rotan por semana, no un texto fijo,
 // para que el alumno lesionado también tenga variedad real
@@ -5262,6 +5310,38 @@ const RESTRICTION_DEFAULT = {
     // porque para HOMBRO ese movimiento específico es seguro.
     shoulder: ["Face Pull con banda 3x15","Y-T-W con banda 3x8","Wall Slide 3x10"],
   },
+  // Codo: el criterio del sustituto es "cero flexo-extensión de codo bajo
+  // carga", a diferencia de muñeca (que busca mantener la muñeca neutra
+  // pero el codo se puede seguir moviendo). Por eso acá sirven holds
+  // isométricos y movimientos de escápula con el brazo casi recto, no
+  // presses con ángulo distinto.
+  codo: {
+    push: ["Scap Push-up 3x10","Plancha con antebrazos 3x30s","Face Pull con banda 3x15","Pallof Press con banda 3x10/lado"],
+    push_vertical: ["Scap Push-up 3x10","Plancha con antebrazos 3x30s","Face Pull con banda 3x15","Pallof Press con banda 3x10/lado"],
+    push_horizontal: ["Scap Push-up 3x10","Plancha con antebrazos 3x30s","Face Pull con banda 3x15","Pallof Press con banda 3x10/lado"],
+    // Mismos 3 sustitutos que ya usa GEN_POOLS.gimnasia.pull.limitado para
+    // este patrón — carga reducida real, no un movimiento distinto.
+    pull: ["Banded Pull-up progresión","Scapular Pull","Negative Pull-up"],
+    // Fix (encontrado por el barrido de simulación): GEN_POOLS.fuerza usa
+    // 'pull_vertical' (sufijo), no 'pull' (bare) — y pull_vertical.completo
+    // tiene su propio pool de Pull-up (ya excluidos arriba) con el mismo
+    // problema. Mismos 3 sustitutos asistidos, ahora los propios de
+    // pull_vertical.limitado.
+    pull_vertical: ["Banded Pull-up progresión","Pull-up asistido con banda","Negative Pull-up"],
+    // Mismo criterio: los 3 asistidos que ya usa GEN_POOLS.gimnasia.dip
+    // para ambos niveles de equipo.
+    dip: ["Dip con banda","Negative Dip","Ring Dip asistido a una mano"],
+    // Holds estáticos de GEN_POOLS.gimnasia.skill.limitado (sin flexo-extensión
+    // de codo, a diferencia de HSPU/Muscle-up del tier completo ya excluido).
+    skill: ["Handstand Hold contra muro","Wall Walk parcial","Handstand Hold + march"],
+    shoulder: ["Face Pull con banda 3x15","Y-T-W con banda 3x8","Wall Slide 3x10"],
+    // GEN_POOLS.fuerza.olympic_main.limitado son todos catch de DB/KB (codo
+    // protagonista) — la variante de barra (completo) no se banea para esta
+    // zona (ver comentario en RESTRICTION_EXCLUDE.codo), así que este
+    // sustituto sólo se usa con equipamiento limitado. Trabajo de sentadilla
+    // técnica: mismo estímulo de fuerza del día, sin carga axial en los brazos.
+    olympic_main: ["Front Squat técnica (foco postura, sin carga axial en los brazos)","Back Squat técnica (foco técnica)","Box Squat rango parcial","Hip Thrust con pausa"],
+  },
 };
 // Movimientos de alto riesgo/complejidad técnica que un principiante no debería recibir todavía,
 // sin importar restricción de lesión — requieren base de fuerza/control antes de progresar
@@ -5287,7 +5367,7 @@ function _restrict(mov, restriction, patternKey, level, wi, ti){
   if(level==='principiante' && PRINCIPIANTE_EXCLUDE[patternKey] && PRINCIPIANTE_EXCLUDE[patternKey].includes(m)){
     m = PRINCIPIANTE_DEFAULT[patternKey] || m;
   }
-  m = _scaleForBeginner(m, wi||0, level, patternKey);
+  m = _scaleForBeginner(m, wi||0, level, patternKey, restriction);
   if(restriction && restriction!=='ninguna'){
     // Fase 2D: consulta migrada de RESTRICTION_EXCLUDE[restriction].includes(mov) a
     // hasRestriction() (fuente: MOVEMENT_CATALOG). RESTRICTION_EXCLUDE sigue existiendo
@@ -5507,6 +5587,10 @@ const WOD_RESTRICTION_BAN = {
   // hombro) son los 2 movimientos de esta lista fija que cargan la muñeca — ver
   // RESTRICTION_EXCLUDE.muñeca.
   "muñeca": ['Push-ups', 'DB Thrusters'],
+  // Mismos 2 movimientos que muñeca — ambos flexionan/extienden el codo bajo
+  // carga (apoyo de peso corporal en el caso de Push-ups, press overhead con
+  // mancuerna en DB Thrusters) — ver RESTRICTION_EXCLUDE.codo.
+  codo: ['Push-ups', 'DB Thrusters'],
 };
 function _wodComboOk(combo, restriction){
   const ban = WOD_RESTRICTION_BAN[restriction];
@@ -9919,6 +10003,17 @@ const WARMUP_RESTRICTION_OVERRIDE = {
     olympic_main: "5' cardio suave · movilidad de tobillo, cadera y muñeca · 3 aproximaciones progresivas con barra vacía a la altura de la cadera (sin recepción overhead ni front-rack)",
     push: "5' cardio suave · movilidad de hombro y torácica (wall slides, banda: rotación externa) · 2x8 Face Pull con banda + 2 aproximaciones sin apoyo de muñeca",
     olympic: "5' cardio suave · movilidad de tobillo, cadera y muñeca · 3 aproximaciones progresivas con barra vacía a la altura de la cadera (sin recepción overhead ni front-rack)",
+  },
+  // Codo: sólo push_horizontal (y su equivalente bare de CrossFit) dice
+  // literal "2x8 Push-up lento" — push_vertical dice "2x8 Scap Push-up", que
+  // para codo SÍ es seguro (brazo casi recto, sin flexo-extensión bajo
+  // carga — ver RESTRICTION_EXCLUDE.codo), así que no necesita override.
+  // olympic_main tampoco: el Burgener Warm-up es sólo técnica de recepción
+  // con barra vacía, ningún catch de DB/KB (lo único que esta zona banea
+  // de ese patrón).
+  codo: {
+    push_horizontal: "5' cardio suave · banda: rotación externa y face pull · 2x8 Scap Push-up + 2 aproximaciones",
+    push: "5' cardio suave · movilidad de hombro y torácica (wall slides, banda: rotación externa) · 2x8 Scap Push-up + 2 aproximaciones",
   },
 };
 function _addWarmupCooldown(day, focus, domain, restriction){
