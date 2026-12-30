@@ -6977,7 +6977,7 @@ async function renderCrossfitHistory(){
       ? `${r.result.rounds} rondas${r.result.extraReps?` + ${r.result.extraReps}`:''}`
       : 'Completado';
     const rpe = r.result && r.result.rpe!=null ? ` · <span style="color:var(--lime);">RPE ${r.result.rpe}</span>` : '';
-    return `<div style="padding:8px 0; border-bottom:1px solid var(--border); font-size:12px;">
+    return `<div class="score-item" style="display:block; font-size:12px;">
       <b>Semana ${r.week} · Día ${r.day+1}</b> — ${resumen}${rpe}
       ${r.notes ? `<div class="muted" style="margin-top:2px;">${r.notes.replace(/</g,'&lt;')}</div>` : ''}
     </div>`;
@@ -10809,10 +10809,14 @@ function renderProgDayDetail(dayIdx){
   const readinessLow = isToday && _isLowReadiness(_todayReadiness);
   if(readinessLow && !isRest) c = _applyReadinessAdjustment(c);
   const readinessNote = readinessLow ? `<p style="font-size:11px; color:#e8d16a; margin-bottom:8px;">⚠ Ajustado por tu readiness de hoy (~10-15% menos volumen)</p>` : '';
-  const block = (label, val) => val ? `<div style="margin-bottom:8px;"><div style="font-size:10px; color:var(--lime); text-transform:uppercase; letter-spacing:0.5px;">${label}</div><div style="font-size:14px; white-space:pre-wrap;">${val.replace(/</g,'&lt;')}</div></div>` : '';
+  // Mejora visual (pedido original de Luis — "programaciones"): cada bloque
+  // del día pasa de label+texto suelto a una mini-card, mismo criterio que
+  // .score-item/.athlete-card del resto del pulido — sin cambiar el texto
+  // ni el escaping, solo el envoltorio.
+  const block = (label, val, icon) => val ? `<div style="background:var(--bg2); border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:8px;"><div style="font-size:10px; color:var(--lime); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px;">${icon} ${label}</div><div style="font-size:14px; white-space:pre-wrap;">${val.replace(/</g,'&lt;')}</div></div>` : '';
   document.getElementById('progDayDetail').innerHTML =
     `<p class="muted" style="margin-bottom:8px;">${DAY_NAMES[dayIdx]}</p>` + readinessNote +
-    (isRest ? '<p class="muted">Descanso</p>' : block('Fuerza', c.fuerza) + block('Skills', c.skills) + block('WOD', c.wod)) +
+    (isRest ? '<p class="muted">Descanso</p>' : block('Fuerza', c.fuerza, '🏋️') + block('Skills', c.skills, '🤸') + block('WOD', c.wod, '🔥')) +
     '<div id="progDayCompletion"></div>';
   // Fase CrossFit 10: registro estructurado — sólo si el día es CrossFit y tiene
   // Session Object v3 disponible (si el coach editó el texto a mano, `_session` no
