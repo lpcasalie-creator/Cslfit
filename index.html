@@ -722,7 +722,7 @@
     <div class="card" id="homeMuscleDistCard" style="display:none;">
       <h3>Grupos musculares (30 días)</h3>
       <div style="display:flex; align-items:center; gap:16px; margin-top:10px;">
-        <canvas id="homeMuscleDistDonut" width="110" height="110" style="flex-shrink:0;"></canvas>
+        <canvas id="homeMuscleDistDonut" width="110" height="110" style="flex-shrink:0;" role="img" aria-label="Donut de distribución por grupo muscular — el detalle en números está en la lista de al lado."></canvas>
         <div id="homeMuscleDistBars" style="flex:1; min-width:0;"></div>
       </div>
     </div>
@@ -1134,7 +1134,7 @@
       <h3>Progreso</h3>
       <label>Movimiento</label>
       <select id="rmChartMovement" onchange="drawRMChart()"></select>
-      <canvas id="rmChart" width="460" height="200" style="width:100%; margin-top:10px;"></canvas>
+      <canvas id="rmChart" width="460" height="200" style="width:100%; margin-top:10px;" role="img" aria-label="Gráfico de progreso del 1RM — el resumen en texto está debajo."></canvas>
       <p class="muted" id="rmChartSummary" style="margin-top:8px;"></p>
     </div>
 
@@ -1250,7 +1250,7 @@
         <option value="water">Agua corporal (%)</option>
         <option value="bmr">TMB (kcal)</option>
       </select>
-      <canvas id="bodyChart" width="460" height="200" style="width:100%; margin-top:10px;"></canvas>
+      <canvas id="bodyChart" width="460" height="200" style="width:100%; margin-top:10px;" role="img" aria-label="Gráfico de progreso de composición corporal — el resumen en texto está debajo."></canvas>
       <p class="muted" id="bodyChartSummary" style="margin-top:8px;"></p>
     </div>
 
@@ -1277,7 +1277,7 @@
       <h3>Radar</h3>
       <label>Evaluación</label>
       <select id="skillsDateSelect" onchange="drawSkillsChart()"></select>
-      <canvas id="skillsChart" width="460" height="380" style="width:100%; margin-top:10px;"></canvas>
+      <canvas id="skillsChart" width="460" height="380" style="width:100%; margin-top:10px;" role="img" aria-label="Radar de las 10 capacidades físicas (evaluación actual y anterior) — el detalle en números está en la evaluación de arriba y en el historial."></canvas>
       <!-- Fix (pedido: "mejorar gráficos") — 2 series (evaluación actual +
            anterior) sin ninguna leyenda; solo el color las distinguía. -->
       <div id="skillsChartLegend" style="display:flex; gap:16px; justify-content:center; margin-top:6px; font-size:11px; color:var(--gray-dim);"></div>
@@ -1817,7 +1817,7 @@
 
     <div class="card">
       <h3>Progreso</h3>
-      <canvas id="hyroxChart" width="460" height="200" style="width:100%; margin-top:10px;"></canvas>
+      <canvas id="hyroxChart" width="460" height="200" style="width:100%; margin-top:10px;" role="img" aria-label="Gráfico de progreso de tiempos de carrera HYROX — el detalle está en el historial de abajo."></canvas>
     </div>
 
     <div class="card">
@@ -1832,12 +1832,12 @@
         <option value="lunges">Sandbag Lunges</option>
         <option value="wallballs">Wall Balls</option>
       </select>
-      <canvas id="hyroxStationChart" width="460" height="200" style="width:100%; margin-top:10px;"></canvas>
+      <canvas id="hyroxStationChart" width="460" height="200" style="width:100%; margin-top:10px;" role="img" aria-label="Gráfico de progreso por posta HYROX — el detalle está en el historial de abajo."></canvas>
     </div>
 
     <div class="card">
       <h3>Progreso PFT</h3>
-      <canvas id="hyroxPftChart" width="460" height="200" style="width:100%; margin-top:10px;"></canvas>
+      <canvas id="hyroxPftChart" width="460" height="200" style="width:100%; margin-top:10px;" role="img" aria-label="Gráfico de progreso del PFT (test físico HYROX) — el detalle está en el historial de abajo."></canvas>
     </div>
 
     <!-- Mejora mediana (comparación con TrainingPeaks — "carga acumulada +
@@ -1847,7 +1847,7 @@
     <div class="card" id="hyroxLoadCard">
       <h3>Carga acumulada</h3>
       <p class="muted" style="font-size:12px;">Días de entrenamiento acumulados semana a semana en tu programa actual, con bloques de fase de temporada (Base/Build/Peak — una referencia general de periodización, no un cálculo específico de HYROX).</p>
-      <canvas id="hyroxLoadChart" width="460" height="200" style="width:100%; margin-top:10px;"></canvas>
+      <canvas id="hyroxLoadChart" width="460" height="200" style="width:100%; margin-top:10px;" role="img" aria-label="Gráfico de carga acumulada por semana del programa actual, con bloques de fase Base/Build/Peak — ver la leyenda de colores debajo."></canvas>
       <div style="display:flex; gap:14px; margin-top:8px; font-size:11px; color:#999;">
         <span><span style="display:inline-block; width:10px; height:10px; background:#8fd694; border-radius:2px; margin-right:4px;"></span>Base</span>
         <span><span style="display:inline-block; width:10px; height:10px; background:#e8d16a; border-radius:2px; margin-right:4px;"></span>Build</span>
@@ -1959,7 +1959,7 @@
       <h3>Progreso</h3>
       <label>WOD / Movimiento</label>
       <select id="scoreChartMovement" onchange="drawScoreChart()"></select>
-      <canvas id="scoreChart" width="460" height="200" style="width:100%; margin-top:10px;"></canvas>
+      <canvas id="scoreChart" width="460" height="200" style="width:100%; margin-top:10px;" role="img" aria-label="Gráfico de progreso del WOD/movimiento elegido — el resumen en texto está debajo."></canvas>
       <p class="muted" id="scoreChartSummary" style="margin-top:8px;"></p>
     </div>
     <div class="card">
@@ -1988,7 +1988,7 @@
 
       <div style="position:relative; margin-top:10px; max-width:100%; min-height:160px; background:#000;">
         <video id="barVideo" style="width:100%; display:block;" muted playsinline></video>
-        <canvas id="barCanvas" style="position:absolute; top:0; left:0; width:100%; touch-action:none;"></canvas>
+        <canvas id="barCanvas" style="position:absolute; top:0; left:0; width:100%; touch-action:none;" aria-hidden="true"></canvas>
         <!-- Fix (auditoría visual): esta caja quedaba negra y vacía sin ninguna
              pista hasta que se cargaba un video — se agrega un placeholder que
              se saca apenas el coach elige un archivo (ver loadBarVideo()). -->
@@ -2120,8 +2120,8 @@
 <!-- Tarjeta de PR para compartir (pedido: "convertir un PR en contenido para
      redes", con la marca CSL-Fit). Se abre justo cuando se detecta un nuevo
      récord en saveScore/saveRM — ver _showPrShareCard(). -->
-<div id="prShareOverlay" class="pr-share-overlay" style="display:none;">
-  <canvas id="prShareCanvas" width="1080" height="1080"></canvas>
+<div id="prShareOverlay" class="fullscreen-overlay" style="display:none;">
+  <canvas id="prShareCanvas" width="1080" height="1080" role="img" aria-label="Tarjeta para compartir un logro"></canvas>
   <button class="btn has-icon" id="prShareBtn" onclick="sharePrImage()"><svg class="btnicon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-3.8M8.6 13.5l6.8 3.8"/></svg>Compartir</button>
   <button class="btn secondary" onclick="downloadPrImage()">Descargar imagen</button>
   <button class="btn danger" onclick="closePrShareCard()">Cerrar</button>
@@ -2593,7 +2593,7 @@ function renderProgressHero(heroPick, rmHistoryFor, scoreHistoryFor){
       const sign = deltaKg >= 0 ? '+' : '-';
       deltaHtml = `<div class="ph-delta">${sign}${fmtWeight(Math.abs(deltaKg))}</div>`;
       capText = `Últimas ${history.length} mediciones · ${heroPick.isPR?'récord hoy':'sin cambio de récord'}`;
-      sparkHtml = `<canvas id="homeHeroSpark" width="260" height="46" style="width:100%; max-width:100%; margin-top:8px;"></canvas>`;
+      sparkHtml = `<canvas id="homeHeroSpark" width="260" height="46" style="width:100%; max-width:100%; margin-top:8px;" role="img" aria-label="Mini-gráfico de tendencia — el cambio real está en el número de arriba."></canvas>`;
     }
   } else if(heroPick.kind === 'score' && heroPick.numeric !== null){
     const history = scoreHistoryFor(heroPick.name); // [{date, val}] ascendente, val ya en la unidad comparable
@@ -2606,7 +2606,7 @@ function renderProgressHero(heroPick, rmHistoryFor, scoreHistoryFor){
       const deltaText = heroPick.scoreType === 'time' ? `${Math.round(deltaAbs)}s` : deltaAbs.toFixed(1);
       deltaHtml = `<div class="ph-delta">${sign}${deltaText}</div>`;
       capText = `Tus últimos ${history.length} intentos${heroPick.scoreType==='time' ? ' · más rápido = mejor' : ''}`;
-      sparkHtml = `<canvas id="homeHeroSpark" width="260" height="46" style="width:100%; max-width:100%; margin-top:8px;"></canvas>`;
+      sparkHtml = `<canvas id="homeHeroSpark" width="260" height="46" style="width:100%; max-width:100%; margin-top:8px;" role="img" aria-label="Mini-gráfico de tendencia — el cambio real está en el número de arriba."></canvas>`;
     }
   }
 
@@ -13926,7 +13926,7 @@ function calculateBarMetrics(){
     <p><b>Velocidad promedio:</b> ${avgV.toFixed(2)} m/s</p>
     ${powerLines}
     ${poseLines}
-    <canvas id="barVelChart" width="600" height="180" style="width:100%; max-width:600px; margin-top:8px;"></canvas>
+    <canvas id="barVelChart" width="600" height="180" style="width:100%; max-width:600px; margin-top:8px;" role="img" aria-label="Gráfico de velocidad de la barra durante la repetición — el pico y el promedio están en el texto de arriba."></canvas>
   `;
   drawSimpleLineChart('barVelChart', velocities);
 }
@@ -14047,9 +14047,9 @@ function compareBarAnalyses(){
   el.innerHTML = `
     <p style="font-size:12px;"><span style="color:var(--lime);">●</span> ${escapeHtml(a.movement)} (${new Date(a.created_at).toLocaleDateString('es-CL')}) &nbsp; <span style="color:#ffffff;">●</span> ${escapeHtml(b.movement)} (${new Date(b.created_at).toLocaleDateString('es-CL')})</p>
     <div class="muted" style="font-size:11px; text-transform:uppercase; letter-spacing:.05em; margin:8px 0 4px;">Trayectorias (forma, no posición absoluta)</div>
-    <canvas id="barCompareTraj" width="300" height="180" style="width:100%; max-width:300px; background:#000; border-radius:6px;"></canvas>
+    <canvas id="barCompareTraj" width="300" height="180" style="width:100%; max-width:300px; background:#000; border-radius:6px;" role="img" aria-label="Comparación de trayectorias de la barra entre ${escapeHtml(a.movement)} y ${escapeHtml(b.movement)} — ver la leyenda de colores arriba."></canvas>
     <div class="muted" style="font-size:11px; text-transform:uppercase; letter-spacing:.05em; margin:10px 0 4px;">Velocidad (por índice de punto, no por tiempo absoluto)</div>
-    <canvas id="barCompareVel" width="300" height="120" style="width:100%; max-width:300px;"></canvas>
+    <canvas id="barCompareVel" width="300" height="120" style="width:100%; max-width:300px;" role="img" aria-label="Comparación de velocidad de la barra entre ${escapeHtml(a.movement)} y ${escapeHtml(b.movement)} — ver la leyenda de colores arriba."></canvas>
   `;
   const trajC = document.getElementById('barCompareTraj');
   const trajCtx = trajC.getContext('2d');
@@ -14385,6 +14385,11 @@ let _shareCardKind = 'pr';
 function _showPrShareCard(movement, resultText){
   _shareCardKind = 'pr';
   _drawPrShareCard(movement, resultText);
+  // Fix (auditoría de accesibilidad propia): todo el contenido real (el
+  // movimiento y el resultado) se dibuja directo en los píxeles del canvas
+  // — sin este aria-label, un lector de pantalla no tiene forma de saber
+  // qué PR se está por compartir.
+  document.getElementById('prShareCanvas').setAttribute('aria-label', `Tarjeta para compartir: nuevo récord en ${movement}, ${resultText}`);
   document.getElementById('prShareOverlay').style.display = 'flex';
 }
 function closePrShareCard(){
@@ -14456,6 +14461,10 @@ async function _drawWeeklySummaryCard(){
   ]); }catch(e){}
 
   const stats = await _getWeeklySummaryStats(currentUser.id);
+  // Fix (auditoría de accesibilidad propia): mismo criterio que
+  // _showPrShareCard — el contenido real está dibujado en los píxeles,
+  // sin esto un lector de pantalla no sabe qué se está por compartir.
+  canvas.setAttribute('aria-label', `Tarjeta para compartir: mi semana de entreno — ${stats.diasEntrenados} ${stats.diasEntrenados === 1 ? 'día entrenado' : 'días entrenados'}`);
 
   ctx.fillStyle = '#0d0d0d';
   ctx.fillRect(0, 0, W, H);

@@ -68,6 +68,7 @@ node tests/visual-polish-round2.js
 node tests/chart-visual-polish.js
 node tests/wod-program-visual-polish.js
 node tests/ranking-load-precision.js
+node tests/canvas-accessibility.js
 ```
 
 No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en memoria con `tests/lib/harness.js`.
@@ -139,6 +140,7 @@ No hace falta levantar ningún servidor a mano: cada test sirve `index.html` en 
 - **chart-visual-polish.js** — tercera tanda, esta vez los gráficos en sí (pedido explícito de Luis): `_renderLineChart` (RM/Scores/Body/HYROX postas/PFT) y `drawHyroxLoadChart` ahora rellenan el área bajo la curva con un degradé lima, y `renderMuscleDistribution` agrega un donut de canvas (mismos colores de `MUSCLE_GROUP_COLORS`) junto a la leyenda de siempre. Cubre que ambos gráficos de línea crean el gradiente esperado (espiando `createLinearGradient`) y que el donut pinta el color correcto por grupo con un agujero en el centro.
 - **wod-program-visual-polish.js** — cuarta tanda, de vuelta al pedido original de Luis ("...peogramaciones...") que todavía no se había tocado: los bloques de Fuerza/Skills/WOD del día en "Tu programa" (WOD) pasan de label+texto suelto a mini-cards con ícono, y el historial de CrossFit pasa a usar `.score-item` (como el resto de los historiales de la app). Cubre que cada bloque con contenido se ve con su ícono, que el texto del programa sigue escapado igual que siempre, que un día de descanso se sigue mostrando igual (sin bloques vacíos), y que el historial de CrossFit usa `.score-item`.
 - **ranking-load-precision.js** — hallazgo real al investigar el reporte de Luis en modo TV ("un número gigante y cortado, 151.9536246660..."): no era solo el layout de modo TV (ya arreglado en `tv-mode.js`) — `saveRM()` guardaba `String(lastRM)` sin redondear (epley() con un peso convertido de lb a kg puede dar decimales interminables), y `loadRanking()` mostraba ese valor crudo con `escapeHtml()` en vez de pasarlo por `fmtWeight()` como hace el resto de la app para `score_type==='load'`. Cubre que el ranking de cargas se muestra formateado (con unidad, redondeado) incluso para un registro viejo ya guardado sin redondear, y que `saveRM()` redondea a 1 decimal antes de insertar.
+- **canvas-accessibility.js** — hallazgo de la auditoría propia (pedido: "sigue buscando más cosas para mejorar"): ninguno de los ~15 `<canvas>` de la app tenía texto alternativo, así que un lector de pantalla no tenía forma de saber que había un gráfico ahí, mucho menos qué mostraba. Se agregó `role="img"` + `aria-label` a cada canvas (apuntando al resumen en texto/historial que casi todos ya tienen al lado, o con el dato real para los que se arman dinámicamente — PR compartido, resumen semanal, comparación de barra), y `aria-hidden="true"` al overlay puramente visual de Análisis de Barra. Cubre que todo canvas del documento tiene uno u otro. `bar-analysis-compare.js` (caso 2) también quedó ajustado para no romper con el aria-label nuevo.
 
 ## Por qué existe esta carpeta
 
