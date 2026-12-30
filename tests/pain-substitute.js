@@ -16,6 +16,13 @@
 // 4. Las sugerencias nunca incluyen al movimiento elegido ni a ningún otro
 //    de la lista de riesgo de esa zona.
 // 5. Siempre incluye el descargo de que no reemplaza a un profesional de salud.
+// 6. Fix (reporte real de Luis: "faltan zonas del cuerpo o articulaciones") —
+//    se agregaron Codo, Cuello (cervical), Cadera y Tobillo, con sus propias
+//    listas de PAIN_HIGH_RISK_MOVEMENTS y sus <option> en el select.
+// 7. Fix (reporte real de Luis: "la recomendación está en argentino") — el
+//    texto de este mismo flujo tenía voseo ("probá", "consultá") sin que lo
+//    detectara la primera auditoría (un bug de \b con tildes en el grep
+//    usado) — ahora usa tuteo ("prueba", "consulta").
 
 const assert = require('assert');
 const { launchBrowser, serveIndexHtml } = require('./lib/harness');
@@ -73,8 +80,31 @@ async function main(){
     // --- 5. Siempre incluye el descargo ---
     assert.ok(r1.includes('no reemplaza la evaluación de un profesional de salud'), 'caso 5: debería incluir siempre el descargo de salud');
 
+    // --- 6. Zonas nuevas: existen en el select y tienen lista de riesgo propia ---
+    const zonasSelect = await page.evaluate(() => [...document.getElementById('painArea').options].map(o => o.value));
+    ['Hombro','Codo','Muñeca','Cuello (cervical)','Espalda baja (lumbar)','Cadera','Rodilla','Tobillo'].forEach(z => {
+      assert.ok(zonasSelect.includes(z), `caso 6: el select de zonas debería incluir "${z}", salió: ${zonasSelect.join(', ')}`);
+    });
+    const r6 = await page.evaluate(() => {
+      document.getElementById('painArea').value = 'Cadera';
+      document.getElementById('painMovement').value = 'Back Squat';
+      renderMovementSubstitute();
+      return document.getElementById('painSubstituteResult').innerHTML;
+    });
+    assert.ok(r6.includes('suele cargar cadera'), `caso 6: Back Squat debería marcar que suele cargar cadera, salió: ${r6}`);
+    const riesgoCadera = await page.evaluate(() => PAIN_HIGH_RISK_MOVEMENTS['Cadera']);
+    assert.ok(Array.isArray(riesgoCadera) && riesgoCadera.length > 0, 'caso 6: Cadera debería tener su propia lista de riesgo');
+    const listasRestantes = await page.evaluate(() => ({ codo: PAIN_HIGH_RISK_MOVEMENTS['Codo'], cuello: PAIN_HIGH_RISK_MOVEMENTS['Cuello (cervical)'], tobillo: PAIN_HIGH_RISK_MOVEMENTS['Tobillo'] }));
+    assert.ok(listasRestantes.codo.length > 0 && listasRestantes.cuello.length > 0 && listasRestantes.tobillo.length > 0,
+      `caso 6: Codo/Cuello/Tobillo deberían tener listas de riesgo propias, salió: ${JSON.stringify(listasRestantes)}`);
+
+    // --- 7. El texto no usa voseo (tuteo chileno) ---
+    assert.ok(r1.includes('prueba con'), `caso 7: debería usar "prueba con" (tuteo), no "probá con", salió: ${r1}`);
+    assert.ok(!/\bprobá\b|\bconsultá\b/.test(r1) && !/\bprobá\b|\bconsultá\b/.test(r6),
+      `caso 7: no debería quedar voseo en el texto, salió: ${r1} / ${r6}`);
+
     assert.strictEqual(pageErrors.length, 0, 'no debería haber errores JS en la página: ' + pageErrors.join('; '));
-    console.log('OK — pain-substitute: "hoy me duele X" sugiere alternativas del mismo grupo muscular evitando la lista de riesgo de esa zona, con el descargo de salud siempre presente.');
+    console.log('OK — pain-substitute: "hoy me duele X" sugiere alternativas del mismo grupo muscular evitando la lista de riesgo de esa zona, con el descargo de salud siempre presente, 8 zonas disponibles, y tuteo chileno en todo el texto.');
   } finally {
     await browser.close();
     server.close();
