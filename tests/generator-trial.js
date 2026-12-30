@@ -103,6 +103,11 @@ async function main(){
     assert.strictEqual(case1.vacationProgCard, 'block', 'Entrenamiento de Vacaciones debería seguir disponible con el trial vencido');
     assert.ok(/prueba.*termin/i.test(case1.desc), `El texto debería explicar que la prueba del Generador terminó, salió: "${case1.desc}"`);
     assert.strictEqual(case1.upgradeVisible, 'block', 'Con trial vencido debería verse el botón "Pedir coaching completo" (momento de mayor intención)');
+    // Fix (reporte real de Luis: "la recomendación está en argentino"): este
+    // texto tenía voseo ("seguí usando") que la auditoría original no
+    // detectó — ahora usa tuteo ("sigue usando").
+    assert.ok(case1.desc.includes('sigue usando'), `El texto debería usar tuteo ("sigue usando"), no voseo, salió: "${case1.desc}"`);
+    assert.ok(!/\bseguí\b/.test(case1.desc), `No debería quedar voseo en el texto, salió: "${case1.desc}"`);
 
     // El botón de arriba tiene que mandar realmente el mensaje al coach.
     const case1b = await page.evaluate(() => {
@@ -115,6 +120,22 @@ async function main(){
     assert.strictEqual(case1b.messages.length, 1, 'El botón debería mandar un mensaje al chat del coach');
     assert.ok(/coaching completo/i.test(case1b.messages[0].body), `El mensaje debería pedir coaching completo, salió: "${case1b.messages[0].body}"`);
     assert.ok(/mensaje enviado/i.test(case1b.msgText), `Debería confirmar el envío, salió: "${case1b.msgText}"`);
+
+    // El mismo mensaje de trial vencido aparece en otras 2 cards (Home y WOD,
+    // mismo criterio que athleteProgCardDesc arriba) — ambas tenían el mismo
+    // bug de voseo ("usá Entrenamiento de Vacaciones" → "usa").
+    const case1c = await page.evaluate(() => {
+      showView('home');
+      const homeDesc = document.getElementById('homeSessionCompact').textContent;
+      showView('wod');
+      const wodDesc = document.getElementById('activeProgramContent').textContent;
+      return { homeDesc, wodDesc };
+    });
+    [case1c.homeDesc, case1c.wodDesc].forEach((texto, i) => {
+      const nombre = i === 0 ? 'Home' : 'WOD';
+      assert.ok(texto.includes('usa Entrenamiento de Vacaciones'), `${nombre}: debería usar tuteo ("usa Entrenamiento de Vacaciones"), salió: "${texto}"`);
+      assert.ok(!/\busá\b/.test(texto), `${nombre}: no debería quedar voseo, salió: "${texto}"`);
+    });
 
     // Caso 2: trial activo — ve el Generador completo, con los días que quedan.
     const case2 = await page.evaluate((activo) => {
