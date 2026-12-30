@@ -2440,7 +2440,7 @@ function showView(id){
     document.getElementById('coachProgSection').style.display = (isCoach || trialActive) ? 'block' : 'none';
     const trialVencido = isTrackingOnly && !trialActive;
     document.getElementById('athleteProgCardDesc').textContent = trialVencido
-      ? "Tu semana de prueba del Generador automático terminó — pídele a tu coach que te pase a \"Con programación\", o seguí usando Entrenamiento de Vacaciones cuando te convenga."
+      ? "Tu semana de prueba del Generador automático terminó — pídele a tu coach que te pase a \"Con programación\", o sigue usando Entrenamiento de Vacaciones cuando te convenga."
       : 'Tu coach te asigna el programa directamente — aquí solo lo ves.';
     document.getElementById('athleteProgCardUpgrade').style.display = trialVencido ? 'block' : 'none';
     // Fix (pedido: "Entrenamiento de Vacaciones"): a diferencia de todo lo de
@@ -2959,7 +2959,7 @@ function renderHomeSessionCompact(){
   // prometer algo que ya no está disponible.
   if(!r && isTrackingOnly && !_generatorTrialActive(currentProfile)){
     card.style.display = 'block';
-    el.innerHTML = `<p class="muted">Tu semana de prueba del Generador terminó — pídele a tu coach que te pase a "Con programación", o usá Entrenamiento de Vacaciones.</p>
+    el.innerHTML = `<p class="muted">Tu semana de prueba del Generador terminó — pídele a tu coach que te pase a "Con programación", o usa Entrenamiento de Vacaciones.</p>
       <button class="btn small" style="width:100%; margin-top:10px;" onclick="requestFullCoaching(this, 'homeSessionUpgradeMsg')">Pedir coaching completo</button>
       <p id="homeSessionUpgradeMsg" style="font-size:12px; margin-top:8px;"></p>`;
     return;
@@ -10776,7 +10776,7 @@ function renderActiveProgramCard(){
   if(!r && isTrackingOnly && !_generatorTrialActive(currentProfile)){
     card.style.display = 'block';
     document.getElementById('activeProgramBadge').textContent = '';
-    document.getElementById('activeProgramContent').innerHTML = `<p class="muted">Tu semana de prueba del Generador terminó — pídele a tu coach que te pase a "Con programación", o usá Entrenamiento de Vacaciones.</p>
+    document.getElementById('activeProgramContent').innerHTML = `<p class="muted">Tu semana de prueba del Generador terminó — pídele a tu coach que te pase a "Con programación", o usa Entrenamiento de Vacaciones.</p>
       <button class="btn small secondary" style="width:100%; margin-top:10px;" onclick="requestFullCoaching(this, 'activeProgramUpgradeMsg')">Pedir coaching completo</button>
       <p id="activeProgramUpgradeMsg" style="font-size:12px; margin-top:8px;"></p>`;
     return;
