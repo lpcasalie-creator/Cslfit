@@ -74,7 +74,7 @@ async function main(){
       document.getElementById('authGate').style.display = 'none';
       document.getElementById('appRoot').style.display = 'block';
       await renderAthletesList();
-      const ring = document.querySelector('.ring-meter .ring-meter-inner');
+      const ring = document.querySelector('#athletesList .ring-meter-inner');
       const cards = Array.from(document.querySelectorAll('.athlete-card')).map(c => ({
         name: c.querySelector('b[id^="athleteNameDisplay_"]').textContent,
         borderLeftColor: getComputedStyle(c).borderLeftColor,
