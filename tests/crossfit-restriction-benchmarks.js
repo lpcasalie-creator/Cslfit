@@ -34,6 +34,15 @@
 // llama DIRECTO a las 3 funciones involucradas y verifica que nunca devuelven
 // algo que choque con _clasicoOk/_textRestrictOk — la garantía real que el
 // fix ofrece.
+//
+// Fix (auditoría propia, al agregar la zona de muñeca — pedido: "el generador
+// tiene el mismo hueco que Hoy te duele algo, solo 4 zonas"): se agrega
+// 'muñeca' a la lista de restricciones de este sweep. De paso se encontró
+// (y se corrigió en RESTRICTION_EXCLUDE) un bug preexistente real, no
+// introducido hoy: BENCHMARK_WODS.Grace describe el movimiento como "Clean &
+// Jerk" (con &), nunca "Clean and Jerk" — la forma que SÍ tenía la lista de
+// hombro/muñeca — así que Grace se colaba igual para un atleta con esas
+// restricciones. Este sweep ahora cubre las 4 zonas.
 
 const assert = require('assert');
 const { launchBrowser, serveIndexHtml } = require('./lib/harness');
@@ -51,7 +60,7 @@ async function main(){
 
     const result = await page.evaluate(() => {
       const out = { clasicoViol: [], benchmarkViol: [], skillProgViol: [] };
-      const restrictions = ['rodilla', 'espalda', 'hombro'];
+      const restrictions = ['rodilla', 'espalda', 'hombro', 'muñeca'];
       const opts = { level: 'avanzado', equipment: 'completo' };
 
       // 1a. _crossfitPickClasico — barrido amplio de (wi,ti) para los 3 pools
@@ -96,8 +105,17 @@ async function main(){
         }
       }
 
+      // Regresión directa del bug "Clean & Jerk" vs "Clean and Jerk": Grace
+      // (30 Clean & Jerk) nunca debería pasar _clasicoOk para hombro ni muñeca.
+      const grace = CROSSFIT_SINGLE_CLASICOS.find(c => c.name === 'Grace');
+      out.graceBloqueadaHombro = !_clasicoOk(grace, 'hombro');
+      out.graceBloqueadaMuneca = !_clasicoOk(grace, 'muñeca');
+
       return out;
     });
+
+    assert.ok(result.graceBloqueadaHombro, 'Grace (30 Clean & Jerk) debería estar bloqueada para restricción de hombro');
+    assert.ok(result.graceBloqueadaMuneca, 'Grace (30 Clean & Jerk) debería estar bloqueada para restricción de muñeca');
 
     assert.strictEqual(result.clasicoViol.length, 0,
       `_crossfitPickClasico devolvió un clásico que viola la restricción:\n${JSON.stringify(result.clasicoViol.slice(0,5), null, 2)}`);

@@ -1477,6 +1477,7 @@
               <option value="rodilla">Rodilla</option>
               <option value="hombro">Hombro</option>
               <option value="espalda">Espalda</option>
+              <option value="muñeca">Muñeca</option>
             </select>
           </div>
         </div>
@@ -5132,7 +5133,14 @@ const RESTRICTION_EXCLUDE = {
   // encima) — el propio RESTRICTION_DEFAULT.hombro.olympic_main ya ofrece
   // "Hang Power Clean sin jerk" como sustituto SEGURO; excluirlo también
   // contradiría esa decisión ya tomada.
-  hombro: ["DB Seated Strict Press","DB Arnold Press","Push Press","Strict Press","Push Jerk","HSPU contra muro","HSPU kipping","Handstand Push-up progresión","Muscle-up drill (transición)","Freestanding HS práctica","Muscle-up en banco","Handstand Hold contra muro","Wall Walk parcial","Handstand Hold + march","Pike Walk","Ring Dip","Bar Dip","Ring Dip con pausa","Ring Dip tempo lento","Dip en banco","Dip con pausa","Dip tempo lento","Dip a una pierna","Strict Pull-up","Kipping Pull-up","Chest-to-Bar Pull-up","Butterfly Pull-up","Overhead Press","DB Tempo Floor Press","Single-Arm DB Press","Pause Bench Press","Split Jerk","Wall Walk completo","HS Shoulder Taps","Muscle-up asistido en anillas","Kipping HSPU drill","Weighted Dip","Ring Dip asistido a una mano","Weighted Pull-up","L-sit Pull-up","Deficit HSPU","Strict HSPU","DB Squeeze Press","Spoto Press","Snatch","Power Snatch","Squat Snatch","Clean and Jerk","Power Clean + Push Jerk","Squat Clean + Split Jerk","DB Snatch","DB Snatch alternado","KB Snatch","DB Hang Clean + Press","KB Clean + Press","Snatch Balance","Overhead Squat","Muscle Snatch","DB Overhead Squat (asistido)","KB Overhead Carry técnica",
+  hombro: ["DB Seated Strict Press","DB Arnold Press","Push Press","Strict Press","Push Jerk","HSPU contra muro","HSPU kipping","Handstand Push-up progresión","Muscle-up drill (transición)","Freestanding HS práctica","Muscle-up en banco","Handstand Hold contra muro","Wall Walk parcial","Handstand Hold + march","Pike Walk","Ring Dip","Bar Dip","Ring Dip con pausa","Ring Dip tempo lento","Dip en banco","Dip con pausa","Dip tempo lento","Dip a una pierna","Strict Pull-up","Kipping Pull-up","Chest-to-Bar Pull-up","Butterfly Pull-up","Overhead Press","DB Tempo Floor Press","Single-Arm DB Press","Pause Bench Press","Split Jerk","Wall Walk completo","HS Shoulder Taps","Muscle-up asistido en anillas","Kipping HSPU drill","Weighted Dip","Ring Dip asistido a una mano","Weighted Pull-up","L-sit Pull-up","Deficit HSPU","Strict HSPU","DB Squeeze Press","Spoto Press","Snatch","Power Snatch","Squat Snatch","Clean and Jerk",
+    // Fix (auditoría propia, al agregar la zona de muñeca): BENCHMARK_WODS.Grace
+    // describe el mismo movimiento como "Clean & Jerk" (con &, no "and") — la
+    // descripción real de Grace nunca coincidía por substring con esta lista, así
+    // que _textRestrictOk/_clasicoOk dejaban pasar a Grace para un atleta con
+    // restricción de hombro (el jerk overhead es justo lo que esta lista existe
+    // para evitar). Bug preexistente, no introducido por el trabajo de hoy.
+    "Clean & Jerk","Power Clean + Push Jerk","Squat Clean + Split Jerk","DB Snatch","DB Snatch alternado","KB Snatch","DB Hang Clean + Press","KB Clean + Press","Snatch Balance","Overhead Squat","Muscle Snatch","DB Overhead Squat (asistido)","KB Overhead Carry técnica",
     "Hang Snatch","Hang Power Snatch","Power Jerk","Behind-the-Neck Snatch/Jerk","Behind-the-Neck Press",
     // Fix (mismo hallazgo que rodilla, ver comentario en RESTRICTION_EXCLUDE.rodilla):
     // viene de SKILL_POOLS.shoulder — es un press por encima/con carga en la misma
@@ -5154,6 +5162,78 @@ const RESTRICTION_EXCLUDE = {
     // arriba) y "Good Morning barra vacía" es el mismo movimiento que "Good Morning"
     // (ya excluido), sólo con nombre distinto por venir del pool de skills.
     "KB Swing técnica 3x12","Good Morning barra vacía 3x10"],
+  // Primera zona nueva agregada además de rodilla/hombro/espalda (pedido:
+  // "el generador tiene el mismo hueco que tenía Hoy te duele algo — solo 4
+  // zonas"). Misma metodología que las 3 de arriba: se parte de la lista ya
+  // curada para "Hoy me duele X" (PAIN_HIGH_RISK_MOVEMENTS.Muñeca — push-up,
+  // front-rack, muscle-up/handstand) y se cruza contra GEN_POOLS/MUSC_POOLS/
+  // SKILL_POOLS para capturar las variantes con nombre propio que esa lista
+  // simple no tenía (Pike/Diamond/Archer Push-up, Front Box Squat, el bloque
+  // completo de Olímpicos — igual que ya excluye hombro, porque tanto Snatch
+  // como la recepción en front-rack del Clean cargan muñeca en extensión bajo
+  // peso — y TODO el pool de Skill de gimnasia, que es casi 100% apoyo de
+  // peso corporal en muñeca: HSPU/Handstand/Muscle-up/Wall Walk).
+  "muñeca": ["Push-up","Hand-Release Push-up","Deficit Push-up","Pike Push-up","Pike Push-up déficit","Diamond Push-up","Archer Push-up","Push-up con pausa","Push-up con lastre","Push-up déficit","Ring Push-up","DB Incline Fly-Press",
+    "HSPU contra muro","HSPU kipping","Strict HSPU","Deficit HSPU","Handstand Push-up progresión","Muscle-up drill (transición)","Freestanding HS práctica","Muscle-up en banco","Muscle-up asistido en anillas","Kipping HSPU drill",
+    // Fix (encontrado por el barrido de simulación): catálogo de CrossFit usa el
+    // nombre completo "Strict Handstand Push-up" y "Kipping HSPU" (así, sin el
+    // prefijo "HSPU "), distintos de los nombres abreviados de arriba — mismo
+    // desajuste de nombres que ya señala el comentario de CROSSFIT_ADVANCED_
+    // MOVEMENTS ("Strict HSPU" vs "Strict Handstand Push-up"). Confirmado además
+    // por PAIN_HIGH_RISK_MOVEMENTS.Muñeca (sistema de "hoy me duele algo"), que
+    // ya usa estos 2 nombres exactos para esta misma zona.
+    "Strict Handstand Push-up","Kipping HSPU",
+    "Handstand Hold contra muro","Wall Walk parcial","Handstand Hold + march","Pike Walk","Wall Walk completo","HS Shoulder Taps","Handstand Walk","Handstand Hold",
+    "Bar Muscle-up","Ring Muscle-up","Strict Muscle-up","Kipping Muscle-up",
+    "Front Squat","Front Box Squat","Clean","Power Clean","Hang Clean","Hang Power Clean","Squat Clean","Hang Squat Clean","Squat Clean Thruster","Thruster",
+    "DB Front Rack Lunge","DB Front Rack Reverse Lunge","Front Rack Step-up","Front Rack Walking Lunge",
+    // Fix (mismo hallazgo que el de hombro — ver su comentario arriba):
+    // BENCHMARK_WODS.Grace describe el movimiento como "Clean & Jerk" (con &), no
+    // "Clean and Jerk" — sin esta forma, el benchmark de Grace se podía colar
+    // igual para un atleta con restricción de muñeca.
+    "Snatch","Power Snatch","Squat Snatch","Clean and Jerk","Clean & Jerk","Power Clean + Push Jerk","Squat Clean + Split Jerk","DB Snatch","DB Snatch alternado","KB Snatch","DB Hang Clean + Press","KB Clean + Press","Hang Snatch","Hang Power Snatch","Behind-the-Neck Snatch/Jerk",
+    // Fix (encontrado por el barrido de simulación): catálogo propio de CrossFit
+    // ("DB Clean and Jerk"/"DB Thruster", singular — nombres exactos distintos a
+    // los de Fuerza/WOD_COMBOS ya baneados arriba) y los 3 complejos de
+    // CROSSFIT_ADVANCED_MOVEMENTS que incluyen recepción/overhead (Bear Complex =
+    // Power Clean + Front Squat + Push Press; Curtis P y Clean + Jerk Complex,
+    // mismo caso) — _crossfitPickMovement() sólo filtra por nombre EXACTO de
+    // catálogo, así que el texto descriptivo entre paréntesis de Curtis P no
+    // alcanza para que el bareo de "Power Clean"/"Push Press" lo capture.
+    "DB Clean and Jerk","DB Thruster","DB Clean","KB Clean","Bear Complex","Curtis P (Power Clean + Lunge + Push Press)","Clean + Jerk Complex","Snatch + Overhead Squat Complex",
+    // Fix (encontrado por el barrido de simulación): "Snatch Pull"/"Clean Pull"/
+    // "Halting Snatch Deadlift" NO tienen recepción ni sostén overhead/front-rack
+    // — son solo el tirón (igual que un deadlift, agarre prácticamente neutro
+    // bajo carga) — se sacan de esta lista, no cargan la muñeca de verdad.
+    "Snatch Balance","Overhead Squat","Muscle Snatch","DB Overhead Squat (asistido)","KB Overhead Carry técnica","DB RDL a Snatch técnica","KB Snatch técnica baja intensidad","DB Hang Power Clean técnica","KB Clean técnica",
+    "Bench Press","Close-Grip Bench Press","Incline Bench Press","Floor Press","Pause Bench Press","Spoto Press","Larsen Press","Strict Press","Push Press","Push Jerk","Split Jerk","Behind-the-Neck Press","Power Jerk",
+    // Fix (encontrado por el barrido de simulación): sólo se habían cruzado las
+    // variantes de barra de push_vertical/push_horizontal — las variantes con
+    // mancuerna/KB (GEN_POOLS.fuerza.push_vertical.limitado y push_horizontal.
+    // limitado) sostienen el mismo peso en extensión de muñeca (overhead o en
+    // el piso), sólo con otro implemento. "TRX Chest Press" queda afuera a
+    // propósito: el agarre de correa suspendida deja la muñeca prácticamente
+    // neutra, no es el mismo caso.
+    "DB Seated Strict Press","DB Arnold Press","DB Push Press (impulso con piernas)","DB Z Press (sentado en el suelo)","Single-Arm DB Strict Press","KB Bottoms-Up Press",
+    "DB Floor Press","DB Incline Press (pies en banco)","DB Tempo Floor Press","Single-Arm DB Floor Press","DB Squeeze Press","DB Close-Grip Floor Press",
+    // Fix (encontrado por el barrido de simulación): MUSC_POOLS.push (Musculación,
+    // patternKey='push', mismo que usa Gimnasia) tiene SUS PROPIAS variantes de
+    // bench/press con nombre exacto distinto a las de Fuerza — mismo criterio,
+    // todas sostienen peso en extensión de muñeca (pecho/overhead). "Landmine
+    // Press"/"Machine Chest Press"/"Weighted Dip" quedan afuera a propósito
+    // (agarre o patrón que no extiende la muñeca de la misma forma).
+    "DB Bench Press","DB Incline Press","DB Shoulder Press","Single-Arm DB Press","Push-up con lastre","DB Z Press","Diamond Push-up 3x12","Barbell Bench Press","Overhead Press","Seated DB Press","Incline DB Press",
+    // Fix (encontrado por el barrido de simulación): "DB Front Rack Squat"
+    // (MUSC_POOLS.legs.primary.limitado) y "DB Clean and Jerk (alternado)"
+    // (GEN_POOLS.fuerza.olympic_main.limitado) son 2 variantes con nombre
+    // propio del mismo front-rack/catch ya excluido arriba con otro nombre.
+    "DB Front Rack Squat","DB Clean and Jerk (alternado)",
+    // Fix (mismo hallazgo que rodilla/hombro/espalda): vienen de SKILL_POOLS.shoulder
+    // ("Push-up con pausa 3x6"/"Scap Push-up 3x10" — mismos movimientos que ya
+    // excluye esta lista arriba, solo con nombre distinto por venir del pool de
+    // skills; "Scap Push-up 3x10" encontrado recién por el barrido de simulación,
+    // no en la primera pasada manual — confirma por qué vale la pena simular).
+    "Push-up con pausa 3x6","Scap Push-up 3x10"],
 };
 // Alternativas seguras por lesión — pools que rotan por semana, no un texto fijo,
 // para que el alumno lesionado también tenga variedad real
@@ -5211,6 +5291,54 @@ const RESTRICTION_DEFAULT = {
     // SKILL_POOLS.hinge_acc — reutiliza el resto del mismo pool (hip thrust/glute
     // bridge/back extension/nordic curl), sin flexo-extensión lumbar bajo carga.
     hinge_acc: ["Hip Thrust 3x12","Glute Bridge a una pierna 3x10/lado","Back Extension 3x12","Nordic Curl asistido 3x5"],
+  },
+  // Ver comentario en RESTRICTION_EXCLUDE.muñeca. A diferencia de hombro (que sí
+  // puede usar "Front Squat técnica" como sustituto seguro para Olímpicos, porque
+  // el front-rack no le pesa al hombro), acá el front-rack y el overhead cargan
+  // AMBOS la muñeca — los sustitutos de squat/olímpicos usan Back Squat (sin
+  // apoyo en muñeca) en vez de Front Squat.
+  "muñeca": {
+    squat: ["Back Squat","Box Squat","Pause Back Squat","Tempo Back Squat"],
+    // Fix (mismo hallazgo que espalda.lunge — ver ese comentario): GENERATORS.fuerza
+    // usa patternKey='lunge' para este día, y "Front Rack Lunge"/"Front Rack Walking
+    // Lunge"/"DB Front Rack Lunge"/"DB Front Rack Reverse Lunge" (ya excluidos arriba)
+    // viven justo en GEN_POOLS.fuerza.lunge. Sustitutos del mismo pool que sostienen
+    // la carga al costado/en goblet, no en front-rack.
+    lunge: ["DB Walking Lunge con carga (agarre lateral)","DB Bulgarian Split Squat","DB Reverse Lunge con pausa","DB Lateral Lunge"],
+    // _musculacionDay('legs',...) usa patternKey='legs' (su propio nombre de grupo,
+    // mismo caso que espalda.posterior) — MUSC_POOLS.legs.primary.completo tiene
+    // "Front Squat" (ya excluido arriba), con nombre idéntico al de Fuerza.
+    legs: ["Back Squat","Box Squat","DB Goblet Squat (agarre neutro)","Hack Squat"],
+    olympic_main: ["Back Squat técnica (sin apoyo en la muñeca)","Pause Back Squat técnica","Box Squat rango parcial","Hip Thrust con pausa"],
+    olympic_acc: ["Movilidad de muñeca y antebrazo (sin carga)","Movilidad torácica 3x8","Dead Hang con antebrazo neutro 3x20s","Face Pull con banda 3x15"],
+    // Sirve tanto para GEN_POOLS.gimnasia.push (push-ups) como para MUSC_POOLS.push
+    // (press con barra/mancuerna) — mismo criterio que ya usa hombro.push para los
+    // dos enfoques con un solo sustituto.
+    // Fix (auditoría propia, antes de cerrar esta zona): los nombres iniciales
+    // ("DB Floor Press...", "Push-up con puños...") contenían "Floor Press"/
+    // "Push-up" como subcadena literal — exactamente la forma en que esos 2
+    // movimientos están baneados arriba. _restrict() nunca re-valida el
+    // sustituto contra la restricción (por diseño, igual que en las otras 3
+    // zonas), así que esto no era un bug funcional real — pero si cualquier
+    // auditoría futura por subcadena (como ya hace _textRestrictOk en otro
+    // punto del motor) lo revisara, lo marcaría como un falso "sigue
+    // restringido". Se renombra para no repetir el nombre baneado tal cual.
+    push: ["DB Press neutro en el piso (agarre neutro)","Landmine Press (ángulo neutro)","Plancha con apoyo en los puños (muñeca neutra)","Prensa horizontal en máquina (agarre neutro)"],
+    push_vertical: ["DB Press neutro en el piso (sin carga overhead)","Landmine Press (ángulo neutro)","Plancha con apoyo en los puños (muñeca neutra)","Prensa horizontal en máquina (agarre neutro)"],
+    push_horizontal: ["DB Press neutro en el piso (agarre neutro)","Landmine Press (ángulo neutro)","Plancha con apoyo en los puños (muñeca neutra)","Prensa horizontal en máquina (agarre neutro)"],
+    // Ver comentario en RESTRICTION_EXCLUDE.muñeca: TODO GEN_POOLS.gimnasia.skill es
+    // apoyo de peso corporal en muñeca (HSPU/Handstand/Muscle-up/Wall Walk) — mismo
+    // criterio que hombro.olympic_acc, movilidad pura sin ninguna carga en la muñeca.
+    skill: ["Movilidad de muñeca y antebrazo (sin carga)","Plancha con antebrazos 3x30s","Movilidad torácica 3x8","Face Pull con banda 3x15"],
+    // Fix (encontrado por el barrido de simulación, no en la pasada manual):
+    // DAY_SKILL_POOLS usa 'shoulder' (el nombre del pool de SKILL_POOLS, no
+    // 'skill') como patternKey para el Skill extra de cualquier día — y
+    // SKILL_POOLS.shoulder tiene "Push-up con pausa 3x6"/"Scap Push-up 3x10"
+    // (ya excluidos arriba). Sustitutos del mismo pool que SÍ son seguros
+    // para muñeca (banda/pared, sin apoyo de peso corporal en las manos) —
+    // a diferencia de hombro.shoulder, que puede reusar "Scap Push-up 3x10"
+    // porque para HOMBRO ese movimiento específico es seguro.
+    shoulder: ["Face Pull con banda 3x15","Y-T-W con banda 3x8","Wall Slide 3x10"],
   },
 };
 // Movimientos de alto riesgo/complejidad técnica que un principiante no debería recibir todavía,
@@ -5423,7 +5551,17 @@ function _domainBaseCap(domain, wi){
 const WOD_COMBOS = {
   corto: [["10 KB Swings","10 Sit-ups"],["12 DB Thrusters","10 Burpees"],["10 Push-ups","12 Air Squats"],["15 Air Squats","10 Sit-ups"],["10 Burpees","10 KB Swings"],["12 Mountain Climbers","10 Push-ups"]],
   medio: [["12 KB Swings","10 Walking Lunges","10 Sit-ups"],["10 DB Thrusters","10 Burpees","200m Run"],["200m Run","12 Air Squats","8 Push-ups"],["10 KB Swings","10 Box Step-ups","10 Sit-ups"]],
-  largo: [["400m Run","15 KB Swings","10 Push-ups","12 Air Squats"],["300m Run","12 DB Thrusters","10 Burpees","10 Sit-ups"],["400m Run","20 Air Squats","15 Sit-ups","10 Push-ups"]],
+  // Fix (auditoría propia, al agregar la zona de muñeca — encontrado por el
+  // barrido de simulación, no a mano): los 3 combos de 'largo' tienen CADA
+  // UNO "Push-ups" o "DB Thrusters" — con restricción de muñeca, _wodComboOk
+  // los filtraba los 3, y _wodBlock caía al fallback "sin alternativa real,
+  // se usa el pool sin filtrar" (mismo criterio documentado en _pickSafe/
+  // _crossfitSkillPoolAmplio: nunca bloquea al coach, pero acá no había
+  // ninguna alternativa real para elegir) — así que un atleta con restricción
+  // de muñeca SÍ podía recibir "10 Push-ups" en el WOD de cierre de un día
+  // largo. Se agrega un 4º combo sin ningún movimiento baneado por rodilla/
+  // espalda/hombro/muñeca, para que siempre quede al menos 1 sobreviviente.
+  largo: [["400m Run","15 KB Swings","10 Push-ups","12 Air Squats"],["300m Run","12 DB Thrusters","10 Burpees","10 Sit-ups"],["400m Run","20 Air Squats","15 Sit-ups","10 Push-ups"],["500m Run","25 Air Squats","20 Sit-ups","20 Mountain Climbers"]],
 };
 // Fix (auditoría restricción de lesión, simulación hinge/espalda): WOD_COMBOS
 // nunca pasaba por ningún filtro de restricción — "KB Swings" (excluido para
@@ -5442,6 +5580,11 @@ const WOD_RESTRICTION_BAN = {
   rodilla: ['Walking Lunges', 'Box Step-ups'],
   espalda: ['KB Swings'],
   hombro: ['DB Thrusters'],
+  // "Push-ups" (apoyo de peso corporal en extensión) y "DB Thrusters" (recepción
+  // en front-rack + press overhead con mancuerna, mismo riesgo que ya excluye
+  // hombro) son los 2 movimientos de esta lista fija que cargan la muñeca — ver
+  // RESTRICTION_EXCLUDE.muñeca.
+  "muñeca": ['Push-ups', 'DB Thrusters'],
 };
 function _wodComboOk(combo, restriction){
   const ban = WOD_RESTRICTION_BAN[restriction];
@@ -5728,7 +5871,10 @@ function _musculacionFullBody(wi, isTest, opts, ti){
   const eq = opts.equipment;
   const n = Math.max(3, Math.min(_muscCount(opts), 6));
   if(isTest){
-    const lW = `AMRAP ${_scaleCap(20, opts)}' (repetir semana 1, comparar rondas):\n10 Air Squats\n8 Push-ups\n200m Run`;
+    // Fix (mismo hallazgo que _gimnasiaDay — ver su comentario): semana de
+    // test genérica a propósito, pero nunca se revisó contra restricción.
+    const pushUpsBaneadoFB = WOD_RESTRICTION_BAN[opts.restriction] && WOD_RESTRICTION_BAN[opts.restriction].includes('Push-ups');
+    const lW = `AMRAP ${_scaleCap(20, opts)}' (repetir semana 1, comparar rondas):\n10 Air Squats\n${pushUpsBaneadoFB ? '8 Ring Rows' : '8 Push-ups'}\n200m Run`;
     const outT = { _pattern:'full_body', _domain:'largo' };
     outT._session = _buildSession(outT, {
       wi, ti, isTest:true, opts, focus:'musculacion', pattern:'full_body', domain:'largo',
@@ -5853,7 +5999,14 @@ function _gimnasiaDay(dayKey, domain){
       const l2 = "Segundo intento tras 5' de descanso completo";
       const s1 = "Movilidad de hombro, muñeca y cadera 5-6'";
       const s2 = "Práctica ligera del skill del ciclo (sin fatiga)";
-      const lW = `AMRAP ${_scaleCap(12, opts)}' (ritmo cómodo, técnica limpia):\n10 Air Squats\n8 Push-ups\n10 Sit-ups`;
+      // Fix (auditoría propia, al agregar la zona de muñeca — encontrado por el
+      // barrido de simulación): la semana de test es genérica A PROPÓSITO (no
+      // pasa por ningún pool, ver comentario en _gimnasiaWod/zonas anteriores)
+      // pero este texto fijo nunca se revisó contra ninguna restricción —
+      // invisible para rodilla/espalda/hombro (ninguno banea nada de este
+      // texto), expuesto recién porque muñeca sí banea "Push-ups".
+      const pushUpsBaneado = WOD_RESTRICTION_BAN[opts.restriction] && WOD_RESTRICTION_BAN[opts.restriction].includes('Push-ups');
+      const lW = `AMRAP ${_scaleCap(12, opts)}' (ritmo cómodo, técnica limpia):\n10 Air Squats\n${pushUpsBaneado ? '8 Ring Rows' : '8 Push-ups'}\n10 Sit-ups`;
       const outT = { _pattern: dayKey, _domain: domain };
       outT._session = _buildSession(outT, {
         wi, ti, isTest:true, opts, focus:'gimnasia', pattern:dayKey, domain,
@@ -6046,7 +6199,13 @@ function _cardioDay(kind, domain){
     } else if(kind === 'largo'){
       piece = `${m.n} continuo ${v.minutos}' @ 65-75% (Zona 2)\nRespiración nasal si es posible · debe poder hablarse en frases cortas\nObjetivo: construir base aeróbica, NO ir rápido`;
     } else if(kind === 'mixto'){
-      const acc2 = _pick(['12 KB Swings','10 Burpees','15 Air Squats','12 Sit-ups','10 Push-ups','20 Mountain Climbers'], _mixIdx(wi, ti, 3));
+      // Fix (mismo hallazgo que _gimnasiaDay/_musculacionFullBody — ver sus
+      // comentarios): alcanzable también desde el enfoque "general"
+      // (GENERATORS.general incluye GENERATORS.cardio[1]) y nunca pasaba por
+      // ningún filtro de restricción.
+      const acc2Pool = ['12 KB Swings','10 Burpees','15 Air Squats','12 Sit-ups','10 Push-ups','20 Mountain Climbers'];
+      const acc2PoolFiltrado = acc2Pool.filter(x => !(WOD_RESTRICTION_BAN[opts.restriction] || []).some(b => x.includes(b)));
+      const acc2 = _pick(acc2PoolFiltrado.length ? acc2PoolFiltrado : acc2Pool, _mixIdx(wi, ti, 3));
       piece = `${v.rondas} rondas:\n${m.n} ${m.corta}\n${acc2}\nDescanso 60s entre rondas`;
     } else { // emom
       const total = Math.max(10, Math.min(v.minutos, 30));
@@ -6105,8 +6264,19 @@ const GENERATORS = {
 function _gimnasiaWod(wi, domain, ti, opts){
   const short = [["8 Burpees","10 Sit-ups"],["10 Push-ups","12 Air Squats"],["8 Ring Rows","10 Air Squats"],["10 Sit-ups","10 Air Squats"]];
   const medio = [["10 Ring Rows","12 Air Squats","200m Run"],["8 Push-ups","15 Air Squats"],["10 Burpees","10 Sit-ups","200m Run"],["12 Air Squats","10 Push-ups"]];
-  const largo = [["5 Burpees","8 Push-ups","12 Air Squats"],["8 Burpees","10 Push-ups","15 Air Squats","200m Run"],["10 Sit-ups","10 Push-ups","200m Run"]];
-  const pool = domain==='corto'?short:domain==='medio'?medio:largo;
+  // Fix (auditoría propia, al agregar la zona de muñeca — encontrado por el
+  // barrido de simulación): a diferencia de _wodBlock (WOD_COMBOS), este pool
+  // propio de Gimnasia NUNCA pasaba por ningún filtro de restricción — ninguna
+  // de las 3 zonas anteriores (rodilla/espalda/hombro) tiene un movimiento
+  // propio en estos combos, así que el hueco quedó invisible hasta que la
+  // nueva zona de muñeca (que sí banea "Push-ups", presente en casi todos)
+  // lo expuso. Se agrega el mismo filtro que ya usa _wodBlock/_wodComboOk, y
+  // un 4º combo a 'largo' (los 3 originales tienen TODOS "Push-ups" — sin un
+  // sobreviviente real, el filtro habría caído igual al pool sin filtrar).
+  const largo = [["5 Burpees","8 Push-ups","12 Air Squats"],["8 Burpees","10 Push-ups","15 Air Squats","200m Run"],["10 Sit-ups","10 Push-ups","200m Run"],["10 Ring Rows","200m Run","15 Air Squats","10 Sit-ups"]];
+  const poolAll = domain==='corto'?short:domain==='medio'?medio:largo;
+  const poolFiltrado = opts ? poolAll.filter(c => _wodComboOk(c, opts.restriction)) : poolAll;
+  const pool = poolFiltrado.length ? poolFiltrado : poolAll;
   // Fix (auditoría de calidad del generador, mismo hallazgo que _wodBlock):
   // misma memoria semanal — ver el comentario largo en _wodBlock.
   let idx = _mixIdx(wi, ti, 7);
@@ -9814,6 +9984,20 @@ const WARMUP_RESTRICTION_OVERRIDE = {
   rodilla: { lunge: "5' trote suave · movilidad de cadera y tobillo · 2x10 Glute Bridge sin carga" },
   espalda: { hinge: "5' cardio suave · movilidad de cadera e isquios · 2x10 Glute Bridge sin carga + 2 aproximaciones" },
   hombro: { olympic_main: "5' cardio suave · movilidad de tobillo, cadera y hombro (sin barra por encima) · 3 aproximaciones progresivas con barra vacía a la altura de la cadera" },
+  // Fix (mismo hallazgo que rodilla/espalda/hombro, al agregar la zona de
+  // muñeca): WARMUP_BY_PATTERN.push_vertical/push_horizontal dicen literal
+  // "2x8 Scap Push-up"/"2x8 Push-up lento" (apoyo de peso corporal en muñeca
+  // en extensión) y olympic_main dice "Burgener Warm-up con barra vacía"
+  // (técnica de recepción de Snatch, misma carga de muñeca que el resto del
+  // día ya evita). Se agregan también las claves SIN sufijo (push/olympic)
+  // porque CROSSFIT_WARMUP_BY_PATTERN usa esas, no las de Fuerza.
+  "muñeca": {
+    push_vertical: "5' cardio suave · movilidad de hombro y torácica (wall slides, pass-through) · 2x8 Face Pull con banda + 2 aproximaciones sin apoyo de muñeca",
+    push_horizontal: "5' cardio suave · banda: rotación externa y face pull · 2x8 Face Pull con banda + 2 aproximaciones sin apoyo de muñeca",
+    olympic_main: "5' cardio suave · movilidad de tobillo, cadera y muñeca · 3 aproximaciones progresivas con barra vacía a la altura de la cadera (sin recepción overhead ni front-rack)",
+    push: "5' cardio suave · movilidad de hombro y torácica (wall slides, banda: rotación externa) · 2x8 Face Pull con banda + 2 aproximaciones sin apoyo de muñeca",
+    olympic: "5' cardio suave · movilidad de tobillo, cadera y muñeca · 3 aproximaciones progresivas con barra vacía a la altura de la cadera (sin recepción overhead ni front-rack)",
+  },
 };
 function _addWarmupCooldown(day, focus, domain, restriction){
   // FASE 1B: crea bloques estructurados de warmup y cooldown; el texto lo produce
