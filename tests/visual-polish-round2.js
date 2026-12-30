@@ -48,12 +48,17 @@ async function main(){
       el.className = 'score-item';
       document.body.appendChild(el);
       const cs = getComputedStyle(el);
-      const result = { borderRadius: cs.borderRadius, background: cs.backgroundColor };
+      const result = { borderRadius: cs.borderRadius, background: cs.backgroundColor, flexWrap: cs.flexWrap };
       el.remove();
       return result;
     });
     assert.notStrictEqual(scoreItemStyle.borderRadius, '0px', `caso 1: .score-item debería tener esquinas redondeadas, salió: ${scoreItemStyle.borderRadius}`);
     assert.notStrictEqual(scoreItemStyle.background, 'rgba(0, 0, 0, 0)', 'caso 1: .score-item debería tener un fondo propio, no transparente');
+    // Fix (auditoría propia, mismo bug que el desborde real de modo TV):
+    // .score-item se usa en 27+ lugares — sin flex-wrap, un nombre o
+    // resultado largo se puede salir de pantalla en un teléfono angosto,
+    // no solo en modo TV.
+    assert.strictEqual(scoreItemStyle.flexWrap, 'wrap', `caso 1: .score-item debería permitir wrap para no desbordar con contenido largo, salió: ${scoreItemStyle.flexWrap}`);
 
     // --- 2. "Tu nivel" (Home) usa el mismo componente de anillo que Mis Alumnos ---
     await page.addScriptTag({ content: `window.__buildMock = ${buildMockFn.toString()};` });

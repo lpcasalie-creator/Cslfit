@@ -264,8 +264,16 @@
      línea plana dividida por un borde a una fila tipo "card" con fondo
      propio y esquinas redondeadas — mismo criterio denso que las apps de
      referencia, sin tocar ningún color de la paleta. */
+  /* Fix (auditoría propia tras el bug real de desborde en modo TV): el
+     mismo problema — una fila flex sin wrap — existía en el .score-item
+     BASE, no solo en la versión agrandada de modo TV. Un nombre largo o un
+     resultado sin acortar (ranking, historial, mensajes...) se podía salir
+     de la pantalla en un teléfono angosto incluso fuera de modo TV. Se
+     agrega acá, en la clase compartida por sus 27+ usos, en vez de
+     parchear cada pantalla por separado. */
   .score-item{
     display:flex; justify-content:space-between; align-items:center;
+    flex-wrap:wrap; gap:4px;
     padding:11px 12px; margin-bottom:6px; border-radius:8px; font-size:13px;
     background:var(--bg2); border:1px solid var(--border);
   }
@@ -4053,8 +4061,16 @@ async function saveRM(btn){
   // como el default server-side de la columna.
   const newScoreId = crypto.randomUUID();
   try{
+    // Fix (reporte real de Luis en modo TV: "151.9536246660..." en vez de
+    // un peso normal): epley(w,r) encadena multiplicaciones de un float que
+    // puede venir de una conversión lb->kg — sin redondear, String(lastRM)
+    // guardaba decimales interminables. Se redondea a 1 decimal (mismo
+    // criterio que fmtWeight/kgToWeightInputVal en el resto de la app) —
+    // de sobra para cualquier uso real de este número (cálculo de % o
+    // comparación de PR), y evita ensuciar el dato desde el origen.
+    const rmRedondeado = Math.round(lastRM*10)/10;
     const { error } = await sb.from('scores').insert({
-      id: newScoreId, user_id: currentUser.id, name: movement, result: String(lastRM), category:'custom', score_type:'load'
+      id: newScoreId, user_id: currentUser.id, name: movement, result: String(rmRedondeado), category:'custom', score_type:'load'
     });
     if(error){ toast('Error al guardar: '+error.message, 'error'); return; }
     if(prevRMs.length && lastRM > Math.max(...prevRMs)){
@@ -12206,10 +12222,21 @@ async function loadRanking(){
     .sort((a,b)=> scoreType==='time' ? a.v-b.v : b.v-a.v);
   if(!ranked.length){ el.innerHTML = emptyStateHtml('Sin registros numéricos válidos para este movimiento.'); return; }
   const medallas = ['🥇','🥈','🥉'];
+  // Fix (reporte real de Luis en modo TV: un número gigante y cortado,
+  // "151.9536246660..."): la causa real no era solo el layout de modo TV
+  // (ya arreglado) — `saveRM()` guarda `result` como el float sin redondear
+  // de epley() (kg canónico), y acá se mostraba tal cual con escapeHtml en
+  // vez de pasar por fmtWeight() como hace el resto de la app (historial de
+  // RM, Scores...) para score_type==='load'. "reps" sí es un texto simple
+  // que el alumno tipeó (sin conversión de unidad de por medio), ese se
+  // deja igual.
+  const valorMostrado = r => scoreType==='time' ? fmt(r.v)
+    : scoreType==='load' ? fmtWeight(parseFloat(r.result))
+    : escapeHtml(r.result);
   el.innerHTML = ranked.map((r,i)=>`
     <div class="score-item">
       <span>${medallas[i]||`${i+1}.`} <b>${escapeHtml(r.nombre)}</b> <span class="muted">(${(r.date||'').slice(0,10)})</span></span>
-      <b style="color:${i===0?'var(--lime)':'var(--white)'};">${scoreType==='time' ? fmt(r.v) : escapeHtml(r.result)}</b>
+      <b style="color:${i===0?'var(--lime)':'var(--white)'};">${valorMostrado(r)}</b>
     </div>`).join('');
 }
 
