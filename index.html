@@ -375,8 +375,19 @@
   body.tv-mode #rankingCard{ font-size:1.8em; padding:32px; }
   body.tv-mode #rankingCard > h2, body.tv-mode #rankingCard label, body.tv-mode #rankingCard select,
   body.tv-mode #rankingCard > p.muted, body.tv-mode #rankingCard > button{ display:none; }
-  body.tv-mode #rankingList .score-item{ font-size:1.2em; padding:18px 0; }
-  #tvExitBtn{ display:none; position:fixed; top:16px; right:16px; z-index:9999; }
+  /* Fix (reporte de Luis: "cuando activo modo TV no hay como cerrarlo"):
+     dos bugs reales, no uno. (1) El botón de salir no usaba
+     safe-area-inset-top/right como sí hace el resto de la app (ver topbar
+     más arriba) — con el topbar oculto en modo TV, quedaba debajo del
+     notch/dynamic island del celular, invisible/imposible de tocar. (2)
+     font-size:1.2em acá se multiplicaba con el 1.8em de #rankingCard
+     (1.8×1.2 ≈ 2.16x), y un nombre o resultado largo se salía de pantalla
+     sin poder hacer wrap. Se fija el tamaño en px (mismo resultado visual
+     que el 2.16x de antes, ~28px) en vez de componer dos em relativos, y
+     se permite el wrap.
+  */
+  body.tv-mode #rankingList .score-item{ font-size:28px; padding:18px 0; flex-wrap:wrap; gap:6px; word-break:break-word; }
+  #tvExitBtn{ display:none; position:fixed; top:calc(16px + env(safe-area-inset-top)); right:calc(16px + env(safe-area-inset-right)); z-index:9999; }
   body.tv-mode #tvExitBtn{ display:block; }
 
   .spinner{ width:26px; height:26px; margin:0 auto 10px; border:3px solid var(--border); border-top-color:var(--lime); border-radius:50%; animation:spin .7s linear infinite; }
@@ -577,7 +588,7 @@
            propósito discreto, abajo de todo — el flujo normal para un
            alumno sigue siendo el código de su coach. -->
       <p style="text-align:center; margin-top:8px; font-size:12px;">
-        <button type="button" class="link-inline" onclick="showCoachSignupForm()">¿Sos coach y querés usar CSL con tus alumnos?</button>
+        <button type="button" class="link-inline" onclick="showCoachSignupForm()">¿Eres coach y quieres usar CSL con tus alumnos?</button>
       </p>
     </div>
 
@@ -11873,7 +11884,7 @@ function _renderAthleteRows(list, map){
                pedía el nombre" quedaron con full_name null para siempre; ese
                fix solo corrige registros nuevos, no los viejos. Sin forma de
                arreglarlo desde la app, quedaban como "Alumno" genérico en
-               Mensajes sin que vos pudieras corregirlo. -->
+               Mensajes sin que pudieras corregirlo. -->
           <span id="athleteNameWrap_${a.id}"><b id="athleteNameDisplay_${a.id}" style="font-size:16px;">${escapeHtml(a.full_name || a.email)}</b> <button type="button" class="del" style="font-size:10px; padding:2px 4px;" onclick="toggleEditAthleteName('${a.id}')" aria-label="Editar nombre de ${escapeHtml(a.full_name || a.email)}">✎ editar</button></span>
           <div style="margin-top:6px; display:flex; gap:6px; flex-wrap:wrap;">
             <span class="status-pill" style="background:${_hexToRgba(paymentColor,0.15)}; color:${paymentColor};">${paymentInfo}</span>
@@ -13815,7 +13826,7 @@ async function detectBarPoseAll(btn){
   try{
     const landmarker = await _ensurePoseLandmarker();
     if(!landmarker){
-      toast('No se pudo cargar la detección automática — podés seguir marcando la barra manualmente como siempre.', 'error');
+      toast('No se pudo cargar la detección automática — puedes seguir marcando la barra manualmente como siempre.', 'error');
       statusEl.textContent = 'Detección automática no disponible en este navegador.';
       return;
     }
@@ -15253,7 +15264,7 @@ async function requestFullCoaching(btn, msgElId){
   btn.textContent = 'Enviando...';
   const msgEl = document.getElementById(msgElId || 'upgradeCoachingMsg');
   try{
-    const body = 'Hola! Me gustaría pasar a coaching completo — ¿me contás cómo sería?';
+    const body = 'Hola! Me gustaría pasar a coaching completo — ¿me cuentas cómo sería?';
     const { error } = await sb.from('messages').insert({ athlete_id: currentUser.id, sender_id: currentUser.id, body });
     if(error){ toast('Error al enviar: '+error.message, 'error'); return; }
     if(msgEl) msgEl.textContent = '✓ Mensaje enviado — tu coach te responde por el chat.';
@@ -15702,7 +15713,7 @@ function _applyBillingGate(profile){
     actions.innerHTML = '<button class="btn" onclick="openBillingPortal()">Actualizar método de pago</button>';
   } else if(profile.billing_status === 'canceled'){
     title.textContent = 'Tu suscripción fue cancelada';
-    msg.textContent = 'Si querés seguir usando CSL con tus alumnos, elegí un plan para reactivarla.';
+    msg.textContent = 'Si quieres seguir usando CSL con tus alumnos, elige un plan para reactivarla.';
     actions.innerHTML = '<button class="btn" onclick="openBillingUpgradeOverlay()">Reactivar</button>';
   }
   overlay.style.display = 'flex';
@@ -16083,7 +16094,7 @@ async function togglePushNotifications(btn){
     } else {
       const permission = await Notification.requestPermission();
       if(permission !== 'granted'){
-        if(msgEl) msgEl.textContent = 'No diste permiso en el navegador — podés activarlo de nuevo cuando quieras.';
+        if(msgEl) msgEl.textContent = 'No diste permiso en el navegador — puedes activarlo de nuevo cuando quieras.';
         return;
       }
       const sub = await reg.pushManager.subscribe({

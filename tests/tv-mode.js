@@ -15,6 +15,12 @@
 //    picando sb después de salir).
 // 4. loadRanking() sigue funcionando exactamente igual que antes (incluye
 //    medallas) — el cambio no le rompió nada a la función que reusa.
+// 5 + 6. Fix (reporte real de Luis: "cuando activo modo TV no hay como
+//    cerrarlo"): el botón de salir no usaba safe-area-inset-top/right, así
+//    que con el topbar oculto quedaba debajo del notch/dynamic island del
+//    celular — invisible/imposible de tocar. Y el font-size del leaderboard
+//    componía dos em relativos (1.8 × 1.2 ≈ 2.16x), por lo que un nombre o
+//    resultado largo se salía de la pantalla sin poder hacer wrap.
 
 const assert = require('assert');
 const { launchBrowser, serveIndexHtml } = require('./lib/harness');
@@ -107,6 +113,32 @@ async function main(){
       return document.getElementById('rankingList').innerHTML;
     }, { scoreRows });
     assert.ok(r4.includes('Camila') && r4.includes('4:50'.replace(':', '')) || r4.includes('4:50'), `caso 4: loadRanking() debería seguir funcionando igual que siempre, salió: ${r4}`);
+
+    // --- 5. #tvExitBtn usa safe-area-inset (no queda tapado por el notch) ---
+    const exitBtnCss = await page.evaluate(() => {
+      for(const sheet of document.styleSheets){
+        let rules;
+        try { rules = sheet.cssRules; } catch(e) { continue; }
+        for(const rule of rules){
+          if(rule.selectorText === '#tvExitBtn') return rule.cssText;
+        }
+      }
+      return null;
+    });
+    assert.ok(exitBtnCss && exitBtnCss.includes('safe-area-inset-top') && exitBtnCss.includes('safe-area-inset-right'),
+      `caso 5: #tvExitBtn debería usar env(safe-area-inset-top/right), salió: ${exitBtnCss}`);
+
+    // --- 6. El leaderboard en tv-mode permite wrap (no se sale de pantalla) ---
+    const wrapStyle = await page.evaluate(async ({ scoreRows }) => {
+      sb = window.__buildMock(scoreRows, '__scoresCalls6');
+      currentUser = { id: 'coach-1' };
+      document.getElementById('rankingMovement').innerHTML = '<option value="Fran" selected>Fran</option>';
+      await loadRanking();
+      enterTvMode();
+      const item = document.querySelector('#rankingList .score-item');
+      return item ? getComputedStyle(item).flexWrap : null;
+    }, { scoreRows });
+    assert.strictEqual(wrapStyle, 'wrap', `caso 6: las filas del leaderboard en modo TV deberían poder hacer wrap, salió: ${wrapStyle}`);
 
     assert.strictEqual(pageErrors.length, 0, 'no debería haber errores JS en la página: ' + pageErrors.join('; '));
     console.log('OK — tv-mode: el modo pantalla TV reusa el ranking existente a pantalla completa, exige elegir un movimiento primero, y limpia su propio intervalo al salir.');
