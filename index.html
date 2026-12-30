@@ -734,7 +734,10 @@
          Ver renderMuscleDistribution(). -->
     <div class="card" id="homeMuscleDistCard" style="display:none;">
       <h3>Grupos musculares (30 días)</h3>
-      <div id="homeMuscleDistBars" style="margin-top:10px;"></div>
+      <div style="display:flex; align-items:center; gap:16px; margin-top:10px;">
+        <canvas id="homeMuscleDistDonut" width="110" height="110" style="flex-shrink:0;"></canvas>
+        <div id="homeMuscleDistBars" style="flex:1; min-width:0;"></div>
+      </div>
     </div>
 
     <!-- Mejora chica (comparación con BTWB — "score único de nivel
@@ -3469,6 +3472,21 @@ function _renderLineChart(canvasId, points, opts, selectedIdx){
   ctx.fillStyle = '#777'; ctx.font = '10px sans-serif'; ctx.textAlign='right';
   ctx.fillText(opts.isTime ? fmt(max) : max.toFixed(0), pad.l-6, pad.t+4);
   ctx.fillText(opts.isTime ? fmt(min) : min.toFixed(0), pad.l-6, pad.t+plotH+4);
+
+  // Mejora visual (pedido de Luis — pulido de gráficos): relleno con
+  // degradé bajo la curva, mismo look "glossy" de las apps de referencia.
+  // Puramente decorativo — se dibuja ANTES de la línea/puntos/tooltip, no
+  // cambia ninguna coordenada ni lógica de tap-to-inspect.
+  const fillGrad = ctx.createLinearGradient(0, pad.t, 0, pad.t+plotH);
+  fillGrad.addColorStop(0, 'rgba(204,255,0,0.22)');
+  fillGrad.addColorStop(1, 'rgba(204,255,0,0)');
+  ctx.fillStyle = fillGrad;
+  ctx.beginPath();
+  points.forEach((p,i)=>{ const px=x(i), py=y(p.value); i===0?ctx.moveTo(px,py):ctx.lineTo(px,py); });
+  ctx.lineTo(x(points.length-1), pad.t+plotH);
+  ctx.lineTo(x(0), pad.t+plotH);
+  ctx.closePath();
+  ctx.fill();
 
   // línea
   ctx.strokeStyle = '#CCFF00'; ctx.lineWidth = 2.5; ctx.beginPath();
@@ -12632,13 +12650,46 @@ async function renderMuscleDistribution(profile, userId){
   const rows = MUSCLE_GROUP_ORDER.filter(g => counts[g] > 0).sort((a,b) => counts[b]-counts[a]);
   document.getElementById('homeMuscleDistBars').innerHTML = rows.map(g=>{
     const n = counts[g];
-    const pct = Math.round(n/total*100);
     const color = MUSCLE_GROUP_COLORS[g] || 'var(--gray-dim)';
-    return `<div style="margin-bottom:8px;">
-      <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:3px;"><span>${escapeHtml(g)}</span><span class="muted">${n}</span></div>
-      <div style="background:var(--bg2); border-radius:4px; height:8px; overflow:hidden;"><div style="width:${pct}%; height:100%; background:${color};"></div></div>
+    return `<div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:12px;">
+      <span style="width:10px; height:10px; border-radius:50%; background:${color}; flex-shrink:0;"></span>
+      <span>${escapeHtml(g)}</span>
+      <span class="muted" style="margin-left:auto;">${n}</span>
     </div>`;
   }).join('');
+  // Mejora visual (pedido de Luis — pulido de gráficos, comparación con
+  // Hevy): además de la leyenda de siempre (que los tests ya cubren), un
+  // donut de canvas con la misma proporción — mismos colores de
+  // MUSCLE_GROUP_COLORS, sin inventar una paleta nueva.
+  _drawMuscleDistDonut(rows.map(g => ({ count: counts[g], color: MUSCLE_GROUP_COLORS[g] || '#8a8a8a' })), total);
+}
+function _drawMuscleDistDonut(segments, total){
+  const canvas = document.getElementById('homeMuscleDistDonut');
+  if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const cx = W/2, cy = H/2, rOuter = Math.min(W,H)/2 - 4, rInner = rOuter*0.6;
+  let angle = -Math.PI/2;
+  segments.forEach(seg => {
+    const slice = (seg.count/total) * Math.PI*2;
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.arc(cx, cy, rOuter, angle, angle+slice);
+    ctx.closePath();
+    ctx.fillStyle = seg.color;
+    ctx.fill();
+    angle += slice;
+  });
+  ctx.beginPath();
+  ctx.arc(cx, cy, rInner, 0, Math.PI*2);
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(String(total), cx, cy-6);
+  ctx.fillStyle = '#8a8a8a'; ctx.font = '9px sans-serif';
+  ctx.fillText('movs.', cx, cy+10);
+  ctx.textBaseline = 'alphabetic';
 }
 
 // Mejora chica (comparación con BTWB — "score único de nivel general"): se
@@ -14820,6 +14871,19 @@ async function drawHyroxLoadChart(){
   ctx.fillStyle = '#777'; ctx.font = '10px sans-serif'; ctx.textAlign = 'right';
   ctx.fillText(String(maxVal), pad.l-6, pad.t+4);
   ctx.fillText('0', pad.l-6, pad.t+plotH+4);
+
+  // Mejora visual (pedido de Luis — pulido de gráficos): mismo relleno con
+  // degradé que ya usa _renderLineChart, encima de las bandas de fase.
+  const fillGrad = ctx.createLinearGradient(0, pad.t, 0, pad.t+plotH);
+  fillGrad.addColorStop(0, 'rgba(204,255,0,0.22)');
+  fillGrad.addColorStop(1, 'rgba(204,255,0,0)');
+  ctx.fillStyle = fillGrad;
+  ctx.beginPath();
+  cumulative.forEach((v,i)=>{ const px=x(i), py=y(v); i===0?ctx.moveTo(px,py):ctx.lineTo(px,py); });
+  ctx.lineTo(x(n-1), pad.t+plotH);
+  ctx.lineTo(x(0), pad.t+plotH);
+  ctx.closePath();
+  ctx.fill();
 
   // línea de carga acumulada
   ctx.strokeStyle = '#CCFF00'; ctx.lineWidth = 2.5; ctx.beginPath();
